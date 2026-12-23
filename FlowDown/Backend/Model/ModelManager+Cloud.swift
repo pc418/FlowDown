@@ -109,6 +109,7 @@ extension ModelManager {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30)
         if !model.token.isEmpty { request.setValue("Bearer \(model.token)", forHTTPHeaderField: "Authorization") }
         for (key, value) in model.headers { request.setValue(value, forHTTPHeaderField: key) }
+        let source = ServerModelDetails.Source(model: model)
 
         let safeURL = CloudModelSecretSanitizer.redactURLForLogging(url.absoluteString)
         let deliver: ([String]) -> Void = { input in Task { @MainActor in block(input) } }
@@ -125,6 +126,7 @@ extension ModelManager {
                 Logger.network.errorFile("[fetchModelList] non-JSON response (\(data.count) bytes) for URL: \(safeURL)")
                 return deliver([])
             }
+            ServerModelDetails.remember(answer: json, from: source)
             deliver(self.scrubModel(fromDic: json).sorted())
         }.resume()
     }

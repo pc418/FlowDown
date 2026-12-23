@@ -10,6 +10,8 @@ class CloudModelEditorController: SettingPageController {
     weak var tokenInfoView: ConfigurableInfoView?
     weak var headerInfoView: ConfigurableInfoView?
     weak var responseFormatInfoView: ConfigurableInfoView?
+    weak var contextInfoView: ConfigurableInfoView?
+    var capabilityViews: [ModelCapabilities: ConfigurableToggleActionView] = [:]
     let serverModelListLoader = ServerModelListLoader()
     let actionsBarItem = UIBarButtonItem.duoItem(
         title: String(localized: "More Actions"),
@@ -99,7 +101,7 @@ class CloudModelEditorController: SettingPageController {
 
         addHeader("Capabilities")
         for capability in ModelCapabilities.allCases {
-            addToggleRow(icon: capability.icon, title: capability.title, description: capability.description, isOn: model?.capabilities.contains(capability) ?? false) { [weak self] value in
+            capabilityViews[capability] = addToggleRow(icon: capability.icon, title: capability.title, description: capability.description, isOn: model?.capabilities.contains(capability) ?? false) { [weak self] value in
                 self?.editModel { editable in
                     var capabilities = editable.capabilities
                     if value { capabilities.insert(capability) } else { capabilities.remove(capability) }
@@ -118,7 +120,7 @@ class CloudModelEditorController: SettingPageController {
                 view.configure(value: output.isEmpty ? notConfigured : output)
             }
         })
-        addContextLengthRow(current: { [identifier] in ModelManager.shared.cloudModel(identifier: identifier)?.context }) { [weak self] item in self?.editModel { $0.update(\.context, to: item) } }
+        contextInfoView = addContextLengthRow(current: { [identifier] in ModelManager.shared.cloudModel(identifier: identifier)?.context }) { [weak self] item in self?.editModel { $0.update(\.context, to: item) } }
         addFooter("We cannot determine the context length supported by the model. Please choose the correct configuration here. Configuring a context length smaller than the capacity can save costs. A context that is too long may be truncated during inference.")
 
         addHeader("Networking (Advanced)")
@@ -338,9 +340,14 @@ class CloudModelEditorController: SettingPageController {
         }
         // Built synchronously from cache: async deferred completions crash Catalyst once the menu closes (#221, #243).
         let state = serverModelListLoader.load(.init(model: model))
-        elements.append(buildServerSelectionElement(state: state, selectedModelID: model.model_identifier) { [weak view] selection in
-            ModelManager.shared.editCloudModel(identifier: modelId) { $0.update(\.model_identifier, to: selection) }
+        let details = ServerModelDetails.remembered(for: model)
+        elements.append(buildServerSelectionElement(state: state, selectedModelID: model.model_identifier) { [weak self, weak view] selection in
+            ModelManager.shared.editCloudModel(identifier: modelId) {
+                $0.update(\.model_identifier, to: selection)
+                details[selection]?.apply(to: $0)
+            }
             view?.configure(value: selection)
+            self?.refreshModelDetailRows()
         })
         return elements
     }
