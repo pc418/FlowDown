@@ -144,7 +144,7 @@ extension SettingPageController {
                         onSelect(item)
                         view.configure(value: item.title)
                     }
-                }
+                } + [ModelContextLength.customAction(current: active, view: view, onSelect: onSelect)]
                 return menuTitle.map { [inlineMenu($0, actions)] } ?? actions
             },
         )
