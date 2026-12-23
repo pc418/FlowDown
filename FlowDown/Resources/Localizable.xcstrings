@@ -82356,6 +82356,98 @@
           }
         }
       }
+    },
+    "Default Prompt Text" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default Prompt Text"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text des Standard-Prompts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto de la instrucción predeterminada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte de l’invite par défaut"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デフォルトプロンプトの本文"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본 프롬프트 텍스트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认提示词内容"
+          }
+        }
+      }
+    },
+    "View or edit the text of the selected default prompt. Placeholders in double braces are filled in when a conversation is created." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View or edit the text of the selected default prompt. Placeholders in double braces are filled in when a conversation is created."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text des ausgewählten Standard-Prompts ansehen oder bearbeiten. Platzhalter in doppelten geschweiften Klammern werden beim Erstellen einer Unterhaltung ausgefüllt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consulta o edita el texto de la instrucción predeterminada seleccionada. Los marcadores entre llaves dobles se rellenan al crear una conversación."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichez ou modifiez le texte de l’invite par défaut sélectionnée. Les espaces réservés entre doubles accolades sont remplis à la création d’une conversation."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択中のデフォルトプロンプトの本文を表示・編集します。二重波括弧のプレースホルダは、会話の作成時に置き換えられます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 기본 프롬프트의 텍스트를 보거나 편집합니다. 이중 중괄호로 된 자리표시자는 대화를 만들 때 채워집니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看或编辑所选默认提示词的内容。双花括号中的占位符会在创建对话时替换。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

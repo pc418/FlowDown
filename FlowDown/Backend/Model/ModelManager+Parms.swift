@@ -78,8 +78,8 @@ extension ModelManager {
             }
         }
 
-        func createPrompt() -> String {
-            var result = switch self {
+        var builtInText: String {
+            switch self {
             case .none: ""
             case .minimal:
                 ###"""
@@ -109,6 +109,10 @@ extension ModelManager {
                 Avoid mentioning your capabilities unless directly relevant to the user’s query.
                 """###
             }
+        }
+
+        func createPrompt() -> String {
+            var result = text
             for (placeholder, value) in [
                 ("{{Template.applicationName}}", Bundle.main.infoDictionary?["CFBundleName"] as? String ?? "unknown AI app"),
                 ("{{Template.currentDateTime}}", Date().promptTimestamp),
