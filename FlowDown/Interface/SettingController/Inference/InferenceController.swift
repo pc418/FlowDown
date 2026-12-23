@@ -22,7 +22,7 @@ extension SettingController.SettingContent {
             defer { updateDefaultModelinfoFile() }
 
             addHeader("Parameters")
-            addRows([ModelManager.defaultPromptConfigurableObject, ModelManager.extraPromptConfigurableObject, ModelManager.includeDynamicSystemInfo])
+            addRows([ModelManager.defaultPromptConfigurableObject, ModelManager.defaultPromptTextConfigurableObject, ModelManager.extraPromptConfigurableObject, ModelManager.includeDynamicSystemInfo])
             addFooter("The above parameters will be applied to all conversations.")
 
             if #available(iOS 26.0, macCatalyst 26.0, *) {
