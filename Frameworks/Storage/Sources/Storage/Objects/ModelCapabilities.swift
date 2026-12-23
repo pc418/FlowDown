@@ -6,16 +6,28 @@ public enum ModelCapabilities: String, Codable, CaseIterable, Equatable, Sendabl
     case preservedThinking
 }
 
-public enum ModelContextLength: Int, Codable, CaseIterable, Equatable, Sendable {
-    case short_4k = 4000
-    case short_8k = 8000
-    case medium_16k = 16000
-    case medium_32k = 32000
-    case medium_64k = 64000
-    case long_100k = 100_000
-    case long_200k = 200_000
-    case huge_1m = 1_000_000
-    case infinity = 2_147_483_647
+/// Any positive number of tokens, stored as that integer. `allCases` are the presets.
+public struct ModelContextLength: RawRepresentable, Codable, CaseIterable, Hashable, Sendable {
+    public let rawValue: Int
+
+    public init?(rawValue: Int) {
+        guard rawValue > 0 else { return nil }
+        self.rawValue = rawValue
+    }
+
+    private init(preset: Int) { rawValue = preset }
+
+    public static let short_4k = Self(preset: 4000)
+    public static let short_8k = Self(preset: 8000)
+    public static let medium_16k = Self(preset: 16000)
+    public static let medium_32k = Self(preset: 32000)
+    public static let medium_64k = Self(preset: 64000)
+    public static let long_100k = Self(preset: 100_000)
+    public static let long_200k = Self(preset: 200_000)
+    public static let huge_1m = Self(preset: 1_000_000)
+    public static let infinity = Self(preset: 2_147_483_647)
+
+    public static let allCases: [Self] = [.short_4k, .short_8k, .medium_16k, .medium_32k, .medium_64k, .long_100k, .long_200k, .huge_1m, .infinity]
 }
 
 public enum ModelTemperaturePreference: String, CaseIterable, Equatable, Codable, Sendable {

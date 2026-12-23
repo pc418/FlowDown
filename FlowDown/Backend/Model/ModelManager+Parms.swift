@@ -12,13 +12,14 @@ extension ModelContextLength {
         case .long_100k, .long_200k: (NSLocalizedString("Long", comment: "Model Context"), "text.book.closed")
         case .huge_1m: (NSLocalizedString("Huge", comment: "Model Context"), "books.vertical")
         case .infinity: (NSLocalizedString("Infinity", comment: "Model Context"), "sparkles")
+        default: (rawValue.formatted(), "number")
         }
     }
 
     var icon: String { descriptor.icon }
     var title: String {
         let label = descriptor.label
-        guard self != .infinity else { return label }
+        guard self != .infinity, Self.allCases.contains(self) else { return label }
         let suffix = rawValue >= 1_000_000 ? String(format: "%.0fM", Double(rawValue) / 1_000_000)
             : rawValue >= 1000 ? String(format: "%.0fk", Double(rawValue) / 1000) : String(rawValue)
         return "\(label) \(suffix)"
