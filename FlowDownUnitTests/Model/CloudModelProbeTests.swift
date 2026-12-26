@@ -154,20 +154,27 @@ struct CloudModelProbeTests {
         let input = model()
         input.update(\.token, to: "")
         let id = manager.newCloudModel(profile: input).id
+        var completions = 0
+        let subscription = probes.changes.sink { changed, state in
+            if changed == id, case .finished = state { completions += 1 }
+        }
         defer {
+            subscription.cancel()
             probes.makeProbe = original
             manager.removeCloudModel(identifier: id)
         }
         await Task.yield()
         #expect(server.requests.isEmpty)
         manager.editCloudModel(identifier: id, updatesSecrets: true) { $0.update(\.token, to: "fake") }
-        try #require(await ModelTest.eventually { manager.cloudModel(identifier: id)?.isProbed == true })
+        try await ConvTest.waitUntil { completions == 1 }
+        #expect(manager.cloudModel(identifier: id)?.isProbed == true)
         let count = server.requests.count
         manager.editCloudModel(identifier: id) { $0.update(\.context, to: .short_4k) }
         await manager.waitForPendingCloudModelWrites()
         #expect(server.requests.count == count && manager.cloudModel(identifier: id)?.context == .short_4k)
         probes.start(id)
-        try #require(await ModelTest.eventually { manager.cloudModel(identifier: id)?.context.rawValue == 128_000 })
+        try await ConvTest.waitUntil { completions == 2 }
+        #expect(manager.cloudModel(identifier: id)?.context.rawValue == 128_000)
         manager.editCloudModel(identifier: id) { $0.update(\.model_identifier, to: "next") }
         await Task.yield()
         #expect(!probes.isRunning(id) && manager.cloudModel(identifier: id)?.isProbed == false)
@@ -177,7 +184,7 @@ struct CloudModelProbeTests {
         #expect(manager.cloudModel(identifier: id)?.isProbed == false)
         probes.start(id)
         manager.editCloudModel(identifier: id) { $0.update(\.context, to: .short_8k) }
-        try #require(await ModelTest.eventually { await MainActor.run { !probes.isRunning(id) } })
+        try await ConvTest.waitUntil { !probes.isRunning(id) }
         #expect(manager.cloudModel(identifier: id)?.context == .short_8k && manager.cloudModel(identifier: id)?.isProbed == false)
     }
 }
