@@ -44,13 +44,18 @@ final class CloudModelProbes {
     }
 
     func start(_ id: CloudModel.ID) {
-        let automatic = pending.contains(id)
-        cancel(id)
-        guard let model = manager.cloudModel(identifier: id), !model.model_identifier.isEmpty,
+        guard let model = manager.cloudModel(identifier: id),
+              !model.model_identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !manager.isMissingSecret(forCloudModel: id), let area = manager.dataAreaForCloudModels, !area.access.isReadOnly else {
             changes.send((id, .failed(.unavailable)))
             return
         }
+        guard CloudModelSecretSanitizer.normalizedEndpointOrigin(of: model.endpoint) != nil else {
+            changes.send((id, .failed(.invalidAddress)))
+            return
+        }
+        let automatic = pending.contains(id)
+        cancel(id)
         tasks[id] = Task {
             let result: State
             do {

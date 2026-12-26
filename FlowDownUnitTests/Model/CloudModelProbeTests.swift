@@ -270,4 +270,27 @@ struct CloudModelProbeTests {
         probe.send = { _ in (Data(), 401) }
         await #expect(throws: CloudModelProbe.Failure.authentication) { try await probe.run() }
     }
+
+    @Test
+    func earlyManualAttemptKeepsAutomaticSetup() async throws {
+        try await FlowDownTestContext.shared.ensureBootstrappedEnvironment()
+        let manager = ModelManager.shared
+        let probes = manager.probes
+        let original = probes.makeProbe
+        let server = Server(.chatCompletions)
+        probes.makeProbe = server.probe
+        let input = model()
+        input.update(\.model_identifier, to: "")
+        let id = manager.newCloudModel(profile: input).id
+        defer {
+            probes.makeProbe = original
+            manager.removeCloudModel(identifier: id)
+        }
+        try await ConvTest.waitUntil { probes.awaitsSetup(id) }
+        probes.start(id)
+        try #require(probes.awaitsSetup(id))
+        manager.editCloudModel(identifier: id) { $0.update(\.model_identifier, to: "sample") }
+        try await ConvTest.waitUntil { manager.cloudModel(identifier: id)?.isProbed == true && !probes.isRunning(id) }
+        #expect(manager.cloudModel(identifier: id)?.context.rawValue == 128_000)
+    }
 }
