@@ -36,7 +36,8 @@ struct MessagesTests {
     func `the tool loop replays signed blocks and a cacheable prefix without the OpenAI thinking switch`() async throws {
         try await FlowDownTestContext.shared.ensureBootstrappedEnvironment()
         let client = KWWKScriptedHTTPClient([Self.call, Self.answer])
-        let model = KWWKModelFactory.Configuration(identifier: "model", endpoint: "https://api.anthropic.com/v1/messages", capabilities: [.tool], responseFormat: .messages)
+        var model = KWWKModelFactory.Configuration(identifier: "model", endpoint: "https://api.anthropic.com/v1/messages", capabilities: [.tool], responseFormat: .messages)
+        model.probe = .adaptive
         let bridge = KWWKToolBridgeTests.bridge([KWWKToolBridgeTests.echo])
         let registry = try await KWWKModelFactory.registry(model, tools: bridge.definitions, client: client)
         var options = KWWKModelFactory.agentOptions(model, registry: registry, systemPrompt: "", messages: [], tools: [])
@@ -45,6 +46,7 @@ struct MessagesTests {
         try await agent.prompt(String(repeating: "word ", count: 6000))
         try #require(client.bodies.count == 2)
         let first = KWWKBridgeTests.object(client.bodies[0])
+        #expect((first["thinking"] as? [String: String])?["type"] == "adaptive")
         #expect((first["thinking"] as? [String: String])?["display"] == "summarized")
         typealias Object = [String: Any]
         let before = try #require(KWWKBridgeTests.messages(client.bodies[0]).first?["content"] as? [Object])
@@ -147,5 +149,16 @@ struct MessagesTests {
         let damaged = Data(#"{"objectId":"m","response_format":"future","context":0,"usesMessages":"wrong","capabilities":["visual","other"]}"#.utf8)
         let decoded = try JSONDecoder().decode(CloudModel.self, from: damaged)
         #expect(decoded.capabilities == [.visual] && decoded.response_format == .default && decoded.context == .short_8k)
+    }
+
+    @Test
+    func unprobedMessagesDoesNotAssumeAdaptiveThinking() async throws {
+        let cloud = CloudModel(deviceId: "test", model_identifier: "claude-haiku-4-5", endpoint: "https://api.anthropic.com/v1/messages")
+        cloud.update(\.response_format, to: .messages)
+        let request = try await KWWKSend.capture(.init(cloud), context: .init(messages: [.user(.init(text: "Input"))]), tools: nil)
+        #expect(KWWKBridgeTests.object(request.body)["thinking"] == nil)
+        cloud.update(\.bodyFields, to: #"{"thinking":{"type":"disabled"}}"#)
+        let explicit = try await KWWKSend.capture(.init(cloud), context: .init(messages: [.user(.init(text: "Input"))]), tools: nil)
+        #expect((KWWKBridgeTests.object(explicit.body)["thinking"] as? [String: String])?["type"] == "disabled")
     }
 }

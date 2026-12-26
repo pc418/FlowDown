@@ -152,7 +152,7 @@ enum KWWKModelFactory {
         case .messages:
             let transport = MessagesTransport(
                 client: client, endpoint: url, extraHeaders: configuration.headers, bodyFields: configuration.bodyFields,
-                thinking: configuration.probe ?? (url.host == "api.anthropic.com" ? .adaptive : .complete),
+                thinking: configuration.probe ?? .complete,
             )
             return AnthropicProvider(client: transport, defaultAPIKey: token)
         case .chatCompletions:
