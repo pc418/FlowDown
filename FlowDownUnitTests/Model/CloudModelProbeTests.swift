@@ -226,4 +226,29 @@ struct CloudModelProbeTests {
         #expect(failure == nil)
         #expect(before != after)
     }
+
+    @Test
+    func ambiguousRejectionsKeepSettings() async throws {
+        #expect(CloudModelProbe.contextLimit("requested context length: 4096 tokens")?.rawValue == nil)
+        #expect(CloudModelProbe.contextLimit("max_input_tokens: 32768")?.rawValue == 32_768)
+        let input = model()
+        input.update(\.capabilities, to: [.visual, .auditory, .tool])
+        let server = Server(.chatCompletions)
+        var probe = server.probe(input)
+        probe.send = { request in
+            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            if body.contains("image") { return (Data("unsupported image format: PNG; use JPEG".utf8), 400) }
+            if body.contains("audio") { return (Data("unsupported audio encoding".utf8), 400) }
+            if body.contains("get_code") { return (Data("unknown field in function parameters".utf8), 400) }
+            if body.contains(":0") { return (Data("context length exceeded by 128 tokens".utf8), 400) }
+            return try server.reply(request)
+        }
+        let report = try await probe.run()
+        #expect(report.context?.rawValue == nil)
+        for cap in [ModelCapabilities.visual, .auditory, .tool] { #expect(report.capabilities[cap] == nil) }
+        #expect(report.capabilities[.developerRole] == false)
+        report.apply(to: input)
+        #expect(input.context == .medium_64k)
+        #expect(input.capabilities.isSuperset(of: [.visual, .auditory, .tool]))
+    }
 }

@@ -208,9 +208,22 @@ struct CloudModelProbe {
     }
 
     static func contextLimit(_ rejection: String?) -> ModelContextLength? {
-        guard let rejection, let range = rejection.range(of: #"(?:context[_ ](?:length|window|size)|max(?:imum)?[_ ](?:input[_ ]tokens|model[_ ]len))[^0-9]{0,24}([0-9][0-9,]*)(?![a-z0-9])"#, options: [.regularExpression, .caseInsensitive]),
+        // A requested length or the amount by which it exceeded the limit is not a capacity.
+        let context = #"context[_ ](?:length|window|size)"#
+        let label = #"\b(?:max(?:imum)?[_ ](?:\#(context)|input[_ ]tokens|model[_ ]len)|\#(context)[_ ]limit)\b"#
+        let value = #"["']?\s*(?:is|of|:|=)\s*["']?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?![a-z0-9_]|[.,][0-9])"#
+        guard let rejection, let range = rejection.range(of: label + value, options: [.regularExpression, .caseInsensitive]),
               let number = Int(rejection[range].filter(\.isNumber)) else { return nil }
         return ModelContextLength(rawValue: number)
+    }
+
+    /// The rejection must concern the feature itself, not an encoding, schema or other field.
+    private static func rejects(_ feature: String, in rejection: String) -> Bool {
+        let subject = #"\b(?:\#(feature))\b"#
+        let passive = #"\#(subject) (?:is |are )?(?:not supported|unsupported|not allowed)(?: by this model)?"#
+        let active = #"\b(?:unsupported|does not support|doesn't support|invalid role)[: ]+['"]?\#(subject)"#
+        let pattern = #"(?:\#(passive)|\#(active))(?=['".,;}]|\s*$)"#
+        return rejection.range(of: pattern, options: .regularExpression) != nil
     }
 
     func run() async throws -> Report {
@@ -227,12 +240,11 @@ struct CloudModelProbe {
             guard basic.recognized else { continue }
             var caps = metadata?.capabilities ?? [:]
             var mark = CloudModel.Probe.complete
-            func check(_ trial: Trial, keys: [String], verify: (Reply) -> Bool?) async throws -> Bool? {
+            func check(_ trial: Trial, feature: String, verify: (Reply) -> Bool?) async throws -> Bool? {
                 let reply = try await ask(route, trial)
                 if let rejection = reply.rejection {
                     context = context ?? Self.contextLimit(rejection)
-                    guard keys.contains(where: rejection.contains), ["unsupported", "not support", "not allowed", "unknown", "doesn't support", "invalid role"].contains(where: rejection.contains) else { return nil }
-                    return false
+                    return Self.rejects(feature, in: rejection) ? false : nil
                 }
                 return reply.recognized && !reply.incomplete ? verify(reply) : nil
             }
@@ -248,20 +260,20 @@ struct CloudModelProbe {
                     if adaptive.reasoning != nil || basic.reasoning != nil { caps[.preservedThinking] = true }
                 }
             } else {
-                if caps[.developerRole] == nil { caps[.developerRole] = try await check(.developer, keys: ["developer"]) { _ in true } }
+                if caps[.developerRole] == nil { caps[.developerRole] = try await check(.developer, feature: "developer(?: role)?|role: developer") { _ in true } }
                 if caps[.preservedThinking] == nil, route.format == .chatCompletions {
                     let proof = basic.reasoning?.isEmpty == false
-                    caps[.preservedThinking] = try await check(.thinking(Self.ping), keys: ["reasoning_content"]) { _ in proof ? true : nil }
+                    caps[.preservedThinking] = try await check(.thinking(Self.ping), feature: "reasoning_content") { _ in proof ? true : nil }
                 }
             }
             if caps[.tool] == nil {
-                caps[.tool] = try await check(.tool, keys: ["tool", "function"]) { $0.called ? true : nil }
+                caps[.tool] = try await check(.tool, feature: "tools?|tool use|(?:tool|function) calling|functions?") { $0.called ? true : nil }
             }
             if caps[.visual] == nil, let challenge = picture() {
-                caps[.visual] = try await check(.picture(challenge.data), keys: ["image", "vision", "visual"]) { challenge.matches($0.text) ? true : nil }
+                caps[.visual] = try await check(.picture(challenge.data), feature: "images?|image input|image_url|vision|visual input") { challenge.matches($0.text) ? true : nil }
             }
             if caps[.auditory] == nil, let challenge = await sound() {
-                caps[.auditory] = try await check(.sound(challenge.data), keys: ["audio"]) { challenge.matches($0.text) ? true : nil }
+                caps[.auditory] = try await check(.sound(challenge.data), feature: "audio|audio input|input_audio") { challenge.matches($0.text) ? true : nil }
             }
             if case nil = context { context = Self.contextLimit(try await ask(route, .context).rejection) }
             try Task.checkCancellation()
