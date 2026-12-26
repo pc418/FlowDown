@@ -13,7 +13,6 @@ class CloudModelEditorController: SettingPageController {
     weak var responseFormatInfoView: ConfigurableInfoView?
     weak var contextInfoView: ConfigurableInfoView?
     weak var probeInfoView: ConfigurableInfoView?
-    var probeFailure: CloudModelProbe.Failure?
     var presentsProbeResult = false
     var capabilityViews: [ModelCapabilities: ConfigurableToggleActionView] = [:]
     let serverModelListLoader = ServerModelListLoader()

@@ -23,6 +23,10 @@ extension CloudModelEditorController {
             .store(in: &cancellables)
     }
 
+    private var probeFailure: CloudModelProbe.Failure? {
+        if case let .failed(failure) = ModelManager.shared.probes.results[identifier] { failure } else { nil }
+    }
+
     private var probeDisplayValue: String {
         if ModelManager.shared.probes.isRunning(identifier) { return String(localized: "Probing…") }
         if probeFailure != nil { return String(localized: "Failed") }
@@ -48,14 +52,17 @@ extension CloudModelEditorController {
         guard ModelManager.shared.cloudModel(identifier: identifier)?.isProbed == true else {
             return [menuAction("Probe Now", icon: "scope", handler: start)]
         }
-        return [UIMenu(
+        let again = UIMenu(
             title: String(localized: "Probing again replaces what you changed by hand."), options: .displayInline,
             children: [menuAction("Probe Again", icon: "arrow.clockwise", handler: start)],
-        )]
+        )
+        guard case let .finished(report) = probes.results[identifier] else { return [again] }
+        return [menuAction("Show Result", icon: "list.bullet") { [weak self] in
+            self?.presentSettingAlert(title: "Probe Finished", message: "\(report.summary)")
+        }, again]
     }
 
     private func probeDidChange(to state: CloudModelProbes.State) {
-        probeFailure = nil
         switch state {
         case .running: break
         case .cancelled: presentsProbeResult = false
@@ -65,7 +72,6 @@ extension CloudModelEditorController {
             refreshModelDetailRows()
             presentProbeResult(title: "Probe Finished", message: report.summary)
         case let .failed(failure):
-            probeFailure = failure
             presentProbeResult(title: "Probe Failed", message: failure.explanation)
         }
         refreshProbeRow()

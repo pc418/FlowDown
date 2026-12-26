@@ -11,6 +11,8 @@ final class CloudModelProbes {
     }
 
     let changes = PassthroughSubject<(CloudModel.ID, State), Never>()
+    /// How the last probe of a model ended, until the next one starts or the app quits.
+    private(set) var results: [CloudModel.ID: State] = [:]
     private unowned let manager: ModelManager
     private var pending: Set<CloudModel.ID> = []
     private var tasks: [CloudModel.ID: Task<Void, Never>] = [:]
@@ -37,6 +39,7 @@ final class CloudModelProbes {
 
     func cancel(_ id: CloudModel.ID) {
         pending.remove(id)
+        results[id] = nil
         if let previous = tasks.removeValue(forKey: id) {
             previous.cancel()
             changes.send((id, .cancelled))
@@ -47,11 +50,11 @@ final class CloudModelProbes {
         guard let model = manager.cloudModel(identifier: id),
               !model.model_identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !manager.isMissingSecret(forCloudModel: id), let area = manager.dataAreaForCloudModels, !area.access.isReadOnly else {
-            changes.send((id, .failed(.unavailable)))
+            finish(id, .failed(.unavailable))
             return
         }
         guard CloudModelSecretSanitizer.normalizedEndpointOrigin(of: model.endpoint) != nil else {
-            changes.send((id, .failed(.invalidAddress)))
+            finish(id, .failed(.invalidAddress))
             return
         }
         let automatic = pending.contains(id)
@@ -80,9 +83,14 @@ final class CloudModelProbes {
             }
             guard !Task.isCancelled else { return }
             tasks[id] = nil
-            changes.send((id, result))
+            finish(id, result)
         }
         changes.send((id, .running))
+    }
+
+    private func finish(_ id: CloudModel.ID, _ result: State) {
+        results[id] = result
+        changes.send((id, result))
     }
 }
 

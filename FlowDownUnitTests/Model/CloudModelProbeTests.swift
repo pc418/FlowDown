@@ -225,6 +225,12 @@ struct CloudModelProbeTests {
         try await ConvTest.waitUntil { failure != nil || manager.cloudModel(identifier: id)?.isProbed == true }
         #expect(failure == nil)
         #expect(before != after)
+        guard case .finished = probes.results[id] else {
+            Issue.record("The result of an automatic probe is not kept")
+            return
+        }
+        probes.cancel(id)
+        #expect(probes.results[id] == nil)
     }
 
     @Test
