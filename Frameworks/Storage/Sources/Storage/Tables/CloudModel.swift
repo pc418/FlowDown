@@ -32,6 +32,26 @@ public final class CloudModel: Identifiable, Codable, Equatable, Hashable, Table
 
     /// A successful probe, including the Messages thinking dialect (if reported).
     public enum Probe: String, Codable, Sendable { case complete, adaptive, enabled, noThinking }
+    /// Bind the result to the identity as encoded, before any Keychain hydration.
+    /// Do not duplicate the endpoint (which can contain credentials) in the mark.
+    struct StoredProbe: Codable {
+        let result: Probe
+        let identity: String
+
+        init(_ result: Probe, endpoint: String, identifier: String) {
+            self.result = result
+            identity = Self.identity(endpoint, identifier)
+        }
+
+        func validated(endpoint: String, identifier: String) -> Probe? {
+            identity == Self.identity(endpoint, identifier) ? result : nil
+        }
+
+        private static func identity(_ endpoint: String, _ identifier: String) -> String {
+            SmallFileContentHashTracker.sha256Hex(of: Data("\(endpoint.utf8.count):\(endpoint)\(identifier)".utf8))
+        }
+    }
+
     // Keep endpoint and model_identifier as ordinary stored properties. Property observers
     // make their package-set key paths read-only to the app's Updatable implementation.
     private var probedModel: (endpoint: String, identifier: String, result: Probe)?
@@ -106,7 +126,7 @@ public final class CloudModel: Identifiable, Codable, Equatable, Hashable, Table
         temperature_preference = try c.decodeOrDefault(.temperature_preference, default: .inherit)
         response_format = (try? c.decode(Bool.self, forKey: .usesMessages)) == true ? .messages
             : (try? c.decode(CloudModel.ResponseFormat.self, forKey: .response_format)) ?? .default
-        probe = try? c.decode(Probe.self, forKey: .probe)
+        probe = try? c.decode(StoredProbe.self, forKey: .probe).validated(endpoint: endpoint, identifier: model_identifier)
         removed = try c.decodeOrDefault(.removed, default: false)
     }
 

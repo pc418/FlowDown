@@ -293,4 +293,30 @@ struct CloudModelProbeTests {
         try await ConvTest.waitUntil { manager.cloudModel(identifier: id)?.isProbed == true && !probes.isRunning(id) }
         #expect(manager.cloudModel(identifier: id)?.context.rawValue == 128_000)
     }
+
+    @Test
+    func externalEditsInvalidateTheSavedProbe() throws {
+        let input = model(.messages)
+        input.update(\.endpoint, to: "https://example.invalid/gateway/v1/messages?api_key=private-value")
+        input.markProbed(.adaptive)
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .xml
+        let sanitized = CloudModelSecretSanitizer.sanitize(CloudModelFile(cloudModel: input, stripSecrets: false), isInAppEdit: true)
+        let disk = try encoder.encode(sanitized.file)
+        #expect(!String(decoding: disk, as: UTF8.self).contains("private-value"))
+        let file = try PropertyListDecoder().decode(CloudModelFile.self, from: disk)
+        let hydrated = file.makeCloudModel(secret: sanitized.secret)
+        #expect(hydrated.endpoint == input.endpoint && hydrated.probe == .adaptive)
+        for data in try [encoder.encode(input), disk] {
+            let original = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? Object)
+            for (key, value) in [("model_identifier", "next"), ("endpoint", "https://example.invalid/other/v1/messages")] {
+                var fields = original
+                fields[key] = value
+                let edited = try PropertyListSerialization.data(fromPropertyList: fields, format: .xml, options: 0)
+                let imported = try PropertyListDecoder().decode(CloudModel.self, from: edited)
+                let restored = try PropertyListDecoder().decode(CloudModelFile.self, from: edited).makeCloudModel()
+                #expect(!imported.isProbed && !restored.isProbed)
+            }
+        }
+    }
 }

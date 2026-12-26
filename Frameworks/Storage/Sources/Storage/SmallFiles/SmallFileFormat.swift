@@ -248,7 +248,7 @@ public struct CloudModelFile: SmallFilePayload {
         comment = try c.decodeOrDefault(.comment, default: "")
         name = try c.decodeOrDefault(.name, default: "")
         temperature_preference = try c.decodeOrDefault(.temperature_preference, default: .inherit)
-        probe = try? c.decode(CloudModel.Probe.self, forKey: .probe)
+        probe = try? c.decode(CloudModel.StoredProbe.self, forKey: .probe).validated(endpoint: endpoint, identifier: model_identifier)
         response_format = (try? c.decode(Bool.self, forKey: .usesMessages)) == true ? .messages
             : (try? c.decode(CloudModel.ResponseFormat.self, forKey: .response_format)) ?? .default
         removed = try c.decodeOrDefault(.removed, default: false)
@@ -272,7 +272,9 @@ public struct CloudModelFile: SmallFilePayload {
         try c.encode(context.compatiblePreset, forKey: .context)
         if context != context.compatiblePreset { try c.encode(context, forKey: .exactContext) }
         try c.encode(response_format == .messages ? CloudModel.ResponseFormat.default : response_format, forKey: .response_format)
-        try c.encodeIfPresent(probe, forKey: .probe)
+        if let probe {
+            try c.encode(CloudModel.StoredProbe(probe, endpoint: endpoint, identifier: model_identifier), forKey: .probe)
+        }
         if response_format == .messages { try c.encode(true, forKey: .usesMessages) }
         try c.encode(comment, forKey: .comment)
         try c.encode(name, forKey: .name)
