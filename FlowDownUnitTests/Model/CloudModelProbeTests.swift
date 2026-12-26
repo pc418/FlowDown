@@ -129,7 +129,7 @@ struct CloudModelProbeTests {
             throw URLError(.notConnectedToInternet)
         }
         await #expect(throws: URLError.self) { try await probe.run() }
-        #expect(CloudModelProbe.contextLimit("max_tokens must be at most 8192") == nil)
+        #expect(CloudModelProbe.contextLimit("max_tokens must be at most 8192")?.rawValue == nil)
     }
 
     @Test

@@ -261,7 +261,7 @@ struct CloudModelProbe {
             if caps[.auditory] == nil, let challenge = await sound() {
                 caps[.auditory] = try await check(.sound(challenge.data), keys: ["audio"]) { challenge.matches($0.text) ? true : nil }
             }
-            if context == nil { context = Self.contextLimit(try await ask(route, .context).rejection) }
+            if case nil = context { context = Self.contextLimit(try await ask(route, .context).rejection) }
             try Task.checkCancellation()
             return Report(format: route.format, endpoint: route.url.absoluteString, context: context, capabilities: caps, mark: mark)
         }
