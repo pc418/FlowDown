@@ -228,16 +228,32 @@ struct CloudModelProbe {
 
     func run() async throws -> Report {
         let candidates = try routes()
-        let metadata: ServerModelDetails?
-        if let selectedDetails { metadata = selectedDetails } else { metadata = try await list(candidates[0]) }
-        var context = metadata?.context
+        var metadata = selectedDetails
+        var needsList = metadata == nil
+        var rejectedAuth: Bool?
         for var route in candidates {
-            var basic = try await ask(route, .basic)
-            if route.format == .chatCompletions, basic.rejection?.contains("max_completion_tokens") == true {
-                route.legacyLimit = true
+            // Both OpenAI routes use Bearer. During discovery only, try the other
+            // authentication scheme on the same origin before declaring the key invalid.
+            let usesAPIKey = route.format == .messages
+            if rejectedAuth == usesAPIKey { continue }
+            var basic: Reply
+            do {
+                if needsList {
+                    metadata = try await list(route)
+                    needsList = false
+                }
                 basic = try await ask(route, .basic)
+                if route.format == .chatCompletions, basic.rejection?.contains("max_completion_tokens") == true {
+                    route.legacyLimit = true
+                    basic = try await ask(route, .basic)
+                }
+            } catch Failure.authentication {
+                if rejectedAuth != nil { throw Failure.authentication }
+                rejectedAuth = usesAPIKey
+                continue
             }
             guard basic.recognized else { continue }
+            var context = metadata?.context
             var caps = metadata?.capabilities ?? [:]
             var mark = CloudModel.Probe.complete
             func check(_ trial: Trial, feature: String, verify: (Reply) -> Bool?) async throws -> Bool? {
@@ -279,6 +295,7 @@ struct CloudModelProbe {
             try Task.checkCancellation()
             return Report(format: route.format, endpoint: route.url.absoluteString, context: context, capabilities: caps, mark: mark)
         }
+        if rejectedAuth != nil { throw Failure.authentication }
         throw Failure.unknownFormat
     }
 }

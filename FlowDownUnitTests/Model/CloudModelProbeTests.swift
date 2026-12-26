@@ -251,4 +251,23 @@ struct CloudModelProbeTests {
         #expect(input.context == .medium_64k)
         #expect(input.capabilities.isSuperset(of: [.visual, .auditory, .tool]))
     }
+
+    @Test(arguments: [true, false])
+    func discoversNativeAuthenticationOnGateway(listNeedsKey: Bool) async throws {
+        let input = model()
+        input.update(\.endpoint, to: "https://example.invalid/gateway/v1")
+        let server = Server(.messages)
+        server.list = #"{"data":[{"id":"sample","max_input_tokens":200000}]}"#
+        var probe = server.probe(input)
+        probe.send = { request in
+            if !listNeedsKey, request.httpMethod == "GET" { return try server.reply(request) }
+            guard request.value(forHTTPHeaderField: "x-api-key") == "fake" else { return (Data(), 401) }
+            return try server.reply(request)
+        }
+        let report = try await probe.run()
+        #expect(report.format == .messages && report.context?.rawValue == 200_000)
+        #expect(report.endpoint == "https://example.invalid/gateway/v1/messages")
+        probe.send = { _ in (Data(), 401) }
+        await #expect(throws: CloudModelProbe.Failure.authentication) { try await probe.run() }
+    }
 }
