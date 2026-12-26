@@ -161,4 +161,32 @@ struct MessagesTests {
         let explicit = try await KWWKSend.capture(.init(cloud), context: .init(messages: [.user(.init(text: "Input"))]), tools: nil)
         #expect((KWWKBridgeTests.object(explicit.body)["thinking"] as? [String: String])?["type"] == "disabled")
     }
+
+    @Test
+    func automaticThinkingRespectsOutputLimit() async throws {
+        let cloud = CloudModel(deviceId: "test", model_identifier: "model", endpoint: "https://example.invalid/v1/messages", response_format: .messages)
+        cloud.markProbed(.enabled)
+        let context = KWWKAI.Context(messages: [.user(.init(text: "Input"))])
+        let limits: [(ModelContextLength, String, Int)] = [
+            (.short_4k, "", 1000),
+            (.medium_64k, #"{"max_tokens":512}"#, 512),
+            (.medium_64k, #"{"max_tokens":1024}"#, 1024),
+            (.medium_64k, #"{"max_tokens":2048}"#, 2048),
+        ]
+        for (length, fields, limit) in limits {
+            cloud.update(\.context, to: length)
+            cloud.update(\.bodyFields, to: fields)
+            let request = try await KWWKSend.capture(.init(cloud), context: context, tools: nil)
+            let json = KWWKBridgeTests.object(request.body)
+            #expect(json["max_tokens"] as? Int == limit)
+            if limit > 1024 {
+                #expect((json["thinking"] as? [String: Any])?["budget_tokens"] as? Int == 1024)
+            } else {
+                #expect(json["thinking"] == nil)
+            }
+        }
+        cloud.update(\.bodyFields, to: #"{"max_tokens":2048,"thinking":{"type":"disabled"}}"#)
+        let explicit = try await KWWKSend.capture(.init(cloud), context: context, tools: nil)
+        #expect((KWWKBridgeTests.object(explicit.body)["thinking"] as? [String: String])?["type"] == "disabled")
+    }
 }

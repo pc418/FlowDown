@@ -4,7 +4,7 @@ import KWWKAI
 import Storage
 
 /// The configured URL is the *complete* endpoint. Don't let the provider append /v1/messages,
-/// discard a gateway's query, or fall back to another host. Apply user overrides last.
+/// discard a gateway's query, or fall back to another host. Respect user overrides before choosing a thinking budget.
 struct MessagesTransport: HTTPClient {
     static let api = "anthropic-messages"
     let client: any HTTPClient
@@ -20,13 +20,20 @@ struct MessagesTransport: HTTPClient {
             headers[key] = value
         }
         var json = try JSONDecoder().decode([String: JSONValue].self, from: body ?? Data())
-        switch thinking {
-        case .adaptive: json["thinking"] = ["type": "adaptive", "display": "summarized"]
-        case .enabled: json["thinking"] = ["type": "enabled", "budget_tokens": 1024, "display": "summarized"]
-        case .complete, .noThinking: break
-        }
         if let fields = try? JSONDecoder().decode([String: JSONValue].self, from: Data(bodyFields.utf8)) {
             json.merge(fields) { _, new in new }
+        }
+        if json["thinking"] == nil {
+            switch thinking {
+            case .adaptive: json["thinking"] = ["type": "adaptive", "display": "summarized"]
+            case .enabled:
+                // Extended thinking needs at least 1024 tokens and must leave room for an answer.
+                let budget = 1024
+                if case let .int(limit) = json["max_tokens"], limit > budget {
+                    json["thinking"] = ["type": "enabled", "budget_tokens": .int(budget), "display": "summarized"]
+                }
+            case .complete, .noThinking: break
+            }
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
