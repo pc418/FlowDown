@@ -57,8 +57,43 @@ struct MessagesTests {
         try #require(blocks.count == 3)
         #expect(blocks[0]["signature"] as? String == "signed" && blocks[1]["data"] as? String == "opaque")
         #expect(blocks[2]["id"] as? String == "toolu_a" && (next[2]["content"] as? [Object])?.first?["tool_use_id"] as? String == "toolu_a")
-        guard case let .assistant(reply) = agent.state.messages.last else { Issue.record("No answer"); return }
+        guard case let .assistant(reply) = agent.state.messages.last else {
+            Issue.record("No answer")
+            return
+        }
         #expect(reply.usage.cacheRead == 6000 && reply.content == [.text(.init(text: "Done"))])
+    }
+
+    @Test @MainActor
+    func `reopening the conversation preserves the signed tool turn and the entire cached prefix`() async throws {
+        try await FlowDownTestContext.shared.ensureBootstrappedEnvironment()
+        let script = FDConvSessionTests.Script([Self.call, Self.answer, Self.answer].map { .stream([String(decoding: $0, as: UTF8.self)]) })
+        try await FDConvSessionTests.run(tools: [KWWKToolBridgeTests.echo], dynamicInfo: true, script: script) { h in
+            ModelManager.shared.editCloudModel(identifier: h.modelID) {
+                $0.update(\.response_format, to: .messages)
+                $0.update(\.endpoint, to: "https://example.invalid/v1/messages")
+            }
+            try await h.sendAndWait(String(repeating: "long ", count: 6000), tools: true)
+            try #require(script.bodies.count == 2)
+            await h.reopen()
+            #expect(h.records.contains { $0.contains("thinking[Look") })
+            try await h.sendAndWait("Next", tools: true)
+            try #require(script.bodies.count == 3)
+            typealias Object = [String: Any]
+            let live = KWWKBridgeTests.object(script.bodies[1])
+            let later = KWWKBridgeTests.object(script.bodies[2])
+            for key in ["tools", "system"] {
+                #expect(KWWKWireComparison.canonical(live[key]) == KWWKWireComparison.canonical(later[key]))
+            }
+            let before = KWWKBridgeTests.messages(script.bodies[1])
+            let after = KWWKBridgeTests.messages(script.bodies[2])
+            try #require(before.count == 3 && after.count == 5)
+            for i in before.indices {
+                var blocks = try #require(before[i]["content"] as? [Object])
+                for j in blocks.indices { blocks[j].removeValue(forKey: "cache_control") }
+                #expect(KWWKWireComparison.canonical(blocks) == KWWKWireComparison.canonical(after[i]["content"]))
+            }
+        }
     }
 
     @Test
@@ -75,7 +110,7 @@ struct MessagesTests {
     }
 
     @Test
-    func `shared client streams reasoning, tool arguments and text; incomplete streams fail`() async throws {
+    func `shared client streams reasoning, tool arguments and text, incomplete streams fail`() async throws {
         let cloud = CloudModel(deviceId: "d", model_identifier: "m", endpoint: "https://example.invalid/v1/messages", response_format: .messages)
         let client = KWWKScriptedHTTPClient([Self.call, Self.answer, Data()])
         let service = try MessagesChatService(cloud, client: client)

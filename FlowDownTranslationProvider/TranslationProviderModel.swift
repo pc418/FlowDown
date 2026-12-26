@@ -290,9 +290,9 @@ final class TranslationProviderModel: ObservableObject {
                 : base
             return switch cloudModel.response_format {
             case .messages:
-                try MessagesChatService(cloudModel) { [weak self] delta in
+                try MessagesChatService(cloudModel) { @MainActor [weak self] delta in
                     guard delta.name == Self.outputTranslationToolName else { return }
-                    await self?.applyStreamedToolEvents([.init(key: delta.id, callID: delta.id, payload: .delta(delta.args))], forRevision: revision)
+                    self?.applyStreamedToolEvents([.init(key: delta.id, callID: delta.id, payload: .delta(delta.args))], forRevision: revision)
                 }
             case .chatCompletions:
                 RemoteCompletionsChatClient(model: cloudModel.model_identifier, baseURL: endpoint.baseURL, path: endpoint.path, apiKey: cloudModel.token, additionalHeaders: cloudModel.headers, additionalBodyField: body, dependencies: dependencies)

@@ -11,7 +11,7 @@ import KWWKAI
 /// that error. Today's client cannot hit it (review of commit 10, N-1). Nothing is asked again here either.
 ///
 /// The session is configured as today's (`configuration`). The request itself is still kwwk's `URLSessionHTTPClient`
-/// (its header and body streams, cancellation, redirects followed as today), one made for each request on the session:
+/// (its header and body streams, cancellation, redirects followed as today except for Messages), one made for each request on the session:
 /// dropped once the response arrives, it lets the request run to its end and then invalidates the session
 /// (`finishTasksAndInvalidate`, in its `deinit`), so no session outlives its request.
 ///
@@ -42,21 +42,24 @@ struct KWWKPerRequestHTTPClient: HTTPClient {
     func stream(
         url: URL, method: String, headers: [String: String], body: Data?, cancellation: CancellationHandle?,
     ) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, Error>) {
-        try await client().stream(url: url, method: method, headers: headers, body: body, cancellation: cancellation)
+        try await client(headers: headers).stream(url: url, method: method, headers: headers, body: body, cancellation: cancellation)
     }
 
     func stream(
         url: URL, method: String, headers: [String: String], body: Data?, cancellation: CancellationHandle?, timeoutSeconds: TimeInterval,
     ) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, Error>) {
-        try await client().stream(url: url, method: method, headers: headers, body: body, cancellation: cancellation, timeoutSeconds: timeoutSeconds)
+        try await client(headers: headers).stream(url: url, method: method, headers: headers, body: body, cancellation: cancellation, timeoutSeconds: timeoutSeconds)
     }
 
     /// A client on a new session. `URLSessionHTTPClient` takes only a session's configuration (it makes its own session,
     /// with its delegate): the session handed to it is invalidated at once, unused.
-    private func client() -> URLSessionHTTPClient {
+    private func client(headers: [String: String]) -> URLSessionHTTPClient {
         let donor = URLSession(configuration: Self.configuration())
         defer { donor.invalidateAndCancel() }
-        let client = URLSessionHTTPClient(session: donor, compressRequestBodies: false)
+        // Unlike Authorization, the Messages credential is an ordinary custom header:
+        // URLSession could forward it to an unrelated host on a redirect.
+        let messages = headers.keys.contains { $0.caseInsensitiveCompare("anthropic-version") == .orderedSame }
+        let client = URLSessionHTTPClient(session: donor, redirects: messages ? .sameOrigin : .follow, compressRequestBodies: false)
         opened?(client.session)
         return client
     }
