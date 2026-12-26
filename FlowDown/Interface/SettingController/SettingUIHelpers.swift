@@ -397,6 +397,7 @@ enum ModelActions {
         }
         guard let model = ModelManager.shared.cloudModel(identifier: newID) else { return nil }
         if insertCopy { ModelManager.shared.insertCloudModel(model) }
+        ModelManager.shared.probes.added(newID)
         return model
     }
 }

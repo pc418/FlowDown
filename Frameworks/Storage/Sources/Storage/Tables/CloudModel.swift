@@ -6,12 +6,16 @@ public final class CloudModel: Identifiable, Codable, Equatable, Hashable, Table
 
     public package(set) var objectId: String = UUID().uuidString
     public package(set) var deviceId: String = Storage.deviceId
-    public package(set) var model_identifier: String = ""
+    public package(set) var model_identifier: String = "" {
+        didSet { if oldValue != model_identifier { probe = nil } }
+    }
     public package(set) var model_list_endpoint: String = ""
     public package(set) var creation: Date = .now
     public package(set) var modified: Date = .now
     public package(set) var removed: Bool = false
-    public package(set) var endpoint: String = ""
+    public package(set) var endpoint: String = "" {
+        didSet { if oldValue != endpoint { probe = nil } }
+    }
     public package(set) var token: String = ""
     public package(set) var headers: [String: String] = [:]
     public package(set) var bodyFields: String = ""
@@ -30,9 +34,14 @@ public final class CloudModel: Identifiable, Codable, Equatable, Hashable, Table
     public package(set) var comment: String = ""
     public package(set) var name: String = ""
 
+    /// A successful probe, including the Messages thinking dialect (if reported).
+    public enum Probe: String, Codable, Sendable { case complete, adaptive, enabled, noThinking }
+    public package(set) var probe: Probe?
+    public var isProbed: Bool { probe != nil }
+
     public enum CodingKeys: String, CodingKey {
         case objectId, deviceId, model_identifier, model_list_endpoint, creation, endpoint, token
-        case headers, bodyFields, capabilities, context, exactContext, response_format, usesMessages, comment, name
+        case headers, bodyFields, capabilities, context, exactContext, response_format, usesMessages, probe, comment, name
         case temperature_preference, removed, modified
     }
 
@@ -88,6 +97,7 @@ public final class CloudModel: Identifiable, Codable, Equatable, Hashable, Table
         temperature_preference = try c.decodeOrDefault(.temperature_preference, default: .inherit)
         response_format = (try? c.decode(Bool.self, forKey: .usesMessages)) == true ? .messages
             : (try? c.decode(CloudModel.ResponseFormat.self, forKey: .response_format)) ?? .default
+        probe = try? c.decode(Probe.self, forKey: .probe)
         removed = try c.decodeOrDefault(.removed, default: false)
     }
 
@@ -131,6 +141,7 @@ public final class CloudModel: Identifiable, Codable, Equatable, Hashable, Table
             response_format: response_format,
         )
         copy.modified = modified
+        copy.probe = probe
         copy.removed = removed
         return copy
     }
@@ -142,7 +153,7 @@ public final class CloudModel: Identifiable, Codable, Equatable, Hashable, Table
     public func hash(into hasher: inout Hasher) {
         hasher.combineAll(
             objectId, deviceId, model_identifier, model_list_endpoint, creation, modified,
-            endpoint, token, headers, bodyFields, capabilities, context, response_format, comment, name, removed,
+            endpoint, token, headers, bodyFields, capabilities, context, response_format, probe, comment, name, removed,
         )
     }
 }

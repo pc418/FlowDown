@@ -47,7 +47,7 @@ extension CloudModel.ResponseFormat {
         }
     }
     var localizedDescription: String {
-        if self == .messages { return "Anthropic Messages (POST /v1/messages)" }
+        if self == .messages { return "Anthropic " + localizedTitle + " (POST /v1/messages)" }
         return self == .chatCompletions
             ? String(localized: "Use OpenAI-compatible chat completions.") + " (POST /v1/chat/completions)"
             : String(localized: "Use OpenAI-compatible chat response format.") + " (POST /v1/responses)"
@@ -72,6 +72,30 @@ extension CloudModel.ResponseFormat {
         return allCases.first { normalized.hasSuffix($0.pathSuffix) }
     }
 
+    /// A known full route can change dialect without losing a gateway prefix or query.
+    /// An arbitrary path belongs to the user and must not be guessed from the host.
+    func endpoint(from address: String) -> String {
+        guard var parts = URLComponents(string: address) else { return address }
+        var path = parts.percentEncodedPath
+        while path.hasSuffix("/") { path.removeLast() }
+        if let old = Self.inferredFormat(fromEndpoint: path) { path.removeLast(old.pathSuffix.count) }
+        else if path.isEmpty { path = "/v1" }
+        else if !path.hasSuffix("/v1") { return address }
+        parts.percentEncodedPath = path + pathSuffix
+        return parts.string ?? address
+    }
+
+    static func listURL(_ template: String, endpoint: String) -> URL? {
+        if Self.allCases.contains(where: { $0.defaultModelListEndpoint == template }),
+           var parts = URLComponents(string: endpoint), let format = Self.inferredFormat(fromEndpoint: endpoint) {
+            var path = parts.percentEncodedPath
+            while path.hasSuffix("/") { path.removeLast() }
+            parts.percentEncodedPath = String(path.dropLast(format.pathSuffix.count)) + "/models"
+            return parts.url
+        }
+        return URL(string: CloudModelSecretSanitizer.expandedModelListEndpoint(template, endpoint: endpoint))?.standardized
+    }
+
     var pathSuffix: String {
         switch self {
         case .chatCompletions: "/chat/completions"
@@ -87,14 +111,13 @@ extension ModelManager {
     }
 
     func newCloudModel() -> CloudModel {
-        let object = CloudModel(deviceId: Storage.deviceId)
-        insertCloudModel(object)
-        return object
+        newCloudModel(profile: CloudModel(deviceId: Storage.deviceId))
     }
 
     func newCloudModel(profile: CloudModel) -> CloudModel {
         profile.update(\.objectId, to: UUID().uuidString)
         insertCloudModel(profile)
+        Task { @MainActor in probes.added(profile.id) }
         return profile
     }
 
@@ -108,6 +131,7 @@ extension ModelManager {
     }
 
     func removeCloudModel(identifier: CloudModelIdentifier) {
+        Task { @MainActor in probes.cancel(identifier) }
         removeCloudModelInDataArea(identifier: identifier)
     }
 
@@ -118,15 +142,16 @@ extension ModelManager {
     ) {
         guard let identifier else { return }
         editCloudModelInDataArea(identifier: identifier, updatesSecrets: updatesSecrets, block: block)
+        Task { @MainActor in probes.edited(identifier) }
     }
 
     func fetchModelList(identifier: CloudModelIdentifier?, block: @escaping ([String]) -> Void) {
         guard let model = cloudModel(identifier: identifier) else { return block([]) }
         if isMissingSecret(forCloudModel: model.id) { return block([]) }
         guard !model.endpoint.isEmpty || !model.model_list_endpoint.contains("$INFERENCE_ENDPOINT$") else { return block([]) }
-        let endpoint = CloudModelSecretSanitizer.expandedModelListEndpoint(model.model_list_endpoint, endpoint: model.endpoint)
         // An address whose server cannot be told was not compared with the bound one, so it gets no key.
-        guard CloudModelSecretSanitizer.normalizedEndpointOrigin(of: endpoint) != nil, let url = URL(string: endpoint)?.standardized else { return block([]) }
+        guard let url = CloudModel.ResponseFormat.listURL(model.model_list_endpoint, endpoint: model.endpoint),
+              CloudModelSecretSanitizer.normalizedEndpointOrigin(of: url.absoluteString) != nil else { return block([]) }
 
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30)
         model.response_format.authenticate(&request, token: model.token)
@@ -135,7 +160,8 @@ extension ModelManager {
 
         let modelID = model.id
         let deliver: ([String]) -> Void = { input in Task { @MainActor in block(input) } }
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        let session = model.response_format == .messages ? ProbeSession.shared : URLSession.shared
+        session.dataTask(with: request) { data, response, error in
             if let error {
                 Logger.network.errorFile("[fetchModelList] request error for model \(modelID): \(error.logCode)")
                 return deliver([])

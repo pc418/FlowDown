@@ -11,7 +11,7 @@ struct MessagesTransport: HTTPClient {
     let endpoint: URL
     let extraHeaders: [String: String]
     let bodyFields: String
-    var adaptiveThinking = false
+    var thinking: CloudModel.Probe = .complete
 
     func stream(url _: URL, method: String, headers: [String: String], body: Data?, cancellation: CancellationHandle?) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, Error>) {
         var headers = headers
@@ -20,7 +20,11 @@ struct MessagesTransport: HTTPClient {
             headers[key] = value
         }
         var json = try JSONDecoder().decode([String: JSONValue].self, from: body ?? Data())
-        if adaptiveThinking { json["thinking"] = ["type": "adaptive", "display": "summarized"] }
+        switch thinking {
+        case .adaptive: json["thinking"] = ["type": "adaptive", "display": "summarized"]
+        case .enabled: json["thinking"] = ["type": "enabled", "budget_tokens": 1024, "display": "summarized"]
+        case .complete, .noThinking: break
+        }
         if let fields = try? JSONDecoder().decode([String: JSONValue].self, from: Data(bodyFields.utf8)) {
             json.merge(fields) { _, new in new }
         }
@@ -67,6 +71,7 @@ final class MessagesChatService: ChatService {
         return AnyAsyncSequence(AsyncThrowingStream<ChatResponseChunk, Error> { continuation in
             let task = Task {
                 do {
+                    var arguments: [String: String] = [:]
                     for await event in stream {
                         try Task.checkCancellation()
                         switch event {
@@ -75,7 +80,10 @@ final class MessagesChatService: ChatService {
                         case let .toolCallDelta(index, text, partial):
                             guard partial.content.indices.contains(index), case let .toolCall(call) = partial.content[index] else { continue }
                             let delta = ToolRequest(id: call.id, name: call.name, args: text)
-                            onToolDelta?(delta)
+                            if let onToolDelta {
+                                arguments[call.id, default: ""] += text
+                                onToolDelta(.init(id: call.id, name: call.name, args: arguments[call.id] ?? ""))
+                            }
                             await toolDelta?(delta)
                         case let .toolCallEnd(_, call, _):
                             let args = try JSONEncoder().encode(call.arguments)
@@ -90,7 +98,10 @@ final class MessagesChatService: ChatService {
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }
             }
-            continuation.onTermination = { _ in cancellation.cancel(); task.cancel() }
+            continuation.onTermination = { _ in
+                cancellation.cancel()
+                task.cancel()
+            }
         })
     }
 

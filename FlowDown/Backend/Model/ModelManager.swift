@@ -60,6 +60,7 @@ class ModelManager: NSObject {
     let localModelFolders: LocalModelFolders
     var localModelWatcher: LocalModelDirectoryWatcher?
     var localModels: CurrentValueSubject<[LocalModel], Never> = .init([])
+    @MainActor lazy var probes = CloudModelProbes(self)
     var cloudModels: CurrentValueSubject<[CloudModel], Never> = .init([])
     let modelChangedPublisher: PassthroughSubject<Void, Never> = .init()
     let secretStateChangedPublisher: PassthroughSubject<Void, Never> = .init()
@@ -235,7 +236,18 @@ class ModelManager: NSObject {
     }
 
     func responseFormat(for identifier: ModelIdentifier) -> CloudModel.ResponseFormat { cloudModel(identifier: identifier)?.response_format ?? .default }
-    func updateResponseFormat(for identifier: ModelIdentifier, to newFormat: CloudModel.ResponseFormat) { editCloudModel(identifier: identifier) { $0.update(\.response_format, to: newFormat) } }
+    func updateResponseFormat(for identifier: ModelIdentifier, to newFormat: CloudModel.ResponseFormat) {
+        editCloudModel(identifier: identifier) { model in
+            if (model.response_format == .messages || newFormat == .messages),
+               CloudModel.ResponseFormat.inferredFormat(fromEndpoint: model.endpoint) == model.response_format {
+                model.update(\.endpoint, to: newFormat.endpoint(from: model.endpoint))
+                if model.model_list_endpoint == model.response_format.defaultModelListEndpoint {
+                    model.update(\.model_list_endpoint, to: newFormat.defaultModelListEndpoint)
+                }
+            }
+            model.update(\.response_format, to: newFormat)
+        }
+    }
 
     func importModels(at urls: [URL], controller: UIViewController) {
         Indicator.progress(title: "Importing Model", controller: controller) { completionHandler in

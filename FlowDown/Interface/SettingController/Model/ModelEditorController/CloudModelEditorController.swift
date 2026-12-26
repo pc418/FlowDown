@@ -7,6 +7,7 @@ class CloudModelEditorController: SettingPageController {
     let identifier: CloudModel.ID
     var cancellables: Set<AnyCancellable> = []
     private var shouldPresentAuthorizationOnAppear: Bool
+    weak var endpointInfoView: ConfigurableInfoView?
     weak var tokenInfoView: ConfigurableInfoView?
     weak var headerInfoView: ConfigurableInfoView?
     weak var responseFormatInfoView: ConfigurableInfoView?
@@ -46,6 +47,12 @@ class CloudModelEditorController: SettingPageController {
             .ensureMainThread()
             .sink { [weak self] _ in self?.refreshSecretIndicators() }
             .store(in: &cancellables)
+        ModelManager.shared.probes.changes.sink { [weak self] id, state in
+            guard let self, id == identifier, case let .finished(report) = state else { return }
+            responseFormatInfoView?.configure(value: report.format.localizedTitle)
+            endpointInfoView?.configure(value: report.endpoint)
+            refreshModelDetailRows()
+        }.store(in: &cancellables)
         // Prefetch so the Model Identifier menu usually has the server list on first open.
         if let model = ModelManager.shared.cloudModel(identifier: identifier) { _ = serverModelListLoader.load(.init(model: model)) }
     }
@@ -85,7 +92,7 @@ class CloudModelEditorController: SettingPageController {
 
         addHeader("Metadata")
         let endpoint = model?.endpoint ?? ""
-        addInfoRow(icon: "link", title: "Inference Endpoint", description: "This endpoint is used to send inference requests.", value: endpoint.isEmpty ? notConfigured : endpoint, menu: { [weak self] view in
+        endpointInfoView = addInfoRow(icon: "link", title: "Inference Endpoint", description: "This endpoint is used to send inference requests.", value: endpoint.isEmpty ? notConfigured : endpoint, menu: { [weak self] view in
             self?.buildEndpointMenu(for: self?.identifier ?? "", view: view) ?? []
         })
         tokenInfoView = addInfoRow(icon: "key.horizontal", title: "Authorization (Optional)", description: "This token is sent as a Bearer credential in the Authorization header.", value: authorizationDisplayValue(for: model), tap: { [weak self] view in
@@ -162,6 +169,7 @@ class CloudModelEditorController: SettingPageController {
                     UIAction(title: format.localizedTitle, state: format == selected ? .on : .off) { [weak self] _ in
                         guard let self else { return }
                         ModelManager.shared.updateResponseFormat(for: identifier, to: format)
+                        endpointInfoView?.configure(value: ModelManager.shared.cloudModel(identifier: identifier)?.endpoint ?? "")
                         view.configure(value: format.localizedTitle)
                     }
                 }
@@ -343,9 +351,10 @@ class CloudModelEditorController: SettingPageController {
         let state = serverModelListLoader.load(.init(model: model))
         let details = ServerModelDetails.remembered(for: model)
         elements.append(buildServerSelectionElement(state: state, selectedModelID: model.model_identifier) { [weak self, weak view] selection in
+            let pending = !model.token.isEmpty && ModelManager.shared.probes.awaitsSetup(modelId)
             ModelManager.shared.editCloudModel(identifier: modelId) {
                 $0.update(\.model_identifier, to: selection)
-                details[selection]?.apply(to: $0)
+                if !pending, !$0.isProbed { details[selection]?.apply(to: $0) }
             }
             view?.configure(value: selection)
             self?.refreshModelDetailRows()
@@ -426,6 +435,7 @@ class CloudModelEditorController: SettingPageController {
             var modelID: CloudModel.ID
             var endpoint: String
             var modelListEndpoint: String
+            var format: CloudModel.ResponseFormat = .default
             var token: String
             var headers: [String: String]
         }
@@ -474,6 +484,6 @@ class CloudModelEditorController: SettingPageController {
 
 extension CloudModelEditorController.ServerModelListLoader.Request {
     init(model: CloudModel) {
-        self.init(modelID: model.id, endpoint: model.endpoint, modelListEndpoint: model.model_list_endpoint, token: model.token, headers: model.headers)
+        self.init(modelID: model.id, endpoint: model.endpoint, modelListEndpoint: model.model_list_endpoint, format: model.response_format, token: model.token, headers: model.headers)
     }
 }

@@ -30,6 +30,7 @@ enum KWWKModelFactory {
         var capabilities: Set<ModelCapabilities>
         var contextWindow: Int
         var responseFormat: CloudModel.ResponseFormat
+        var probe: CloudModel.Probe?
         /// `Model.provider` and the registry scope of the model's provider.
         var providerScope: String
 
@@ -55,6 +56,7 @@ enum KWWKModelFactory {
                 bodyFields: model.bodyFields, capabilities: model.capabilities, contextWindow: model.context.rawValue,
                 responseFormat: model.response_format, providerScope: KWWKModelFactory.providerScope(for: model.id),
             )
+            probe = model.probe
         }
 
         var api: String {
@@ -150,7 +152,7 @@ enum KWWKModelFactory {
         case .messages:
             let transport = MessagesTransport(
                 client: client, endpoint: url, extraHeaders: configuration.headers, bodyFields: configuration.bodyFields,
-                adaptiveThinking: configuration.capabilities.contains(.preservedThinking) || url.host == "api.anthropic.com",
+                thinking: configuration.probe ?? (url.host == "api.anthropic.com" ? .adaptive : .complete),
             )
             return AnthropicProvider(client: transport, defaultAPIKey: token)
         case .chatCompletions:

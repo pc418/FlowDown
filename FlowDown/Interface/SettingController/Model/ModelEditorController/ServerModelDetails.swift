@@ -6,6 +6,7 @@ import Storage
 struct ServerModelDetails: Equatable, Sendable {
     let context: ModelContextLength?
     let capabilities: [ModelCapabilities: Bool]
+    let messagesThinking: CloudModel.Probe?
 
     init(item: [String: Any]) {
         context = [
@@ -22,7 +23,14 @@ struct ServerModelDetails: Equatable, Sendable {
         func names(_ value: Any?) -> [String]? { (value as? [String]).flatMap { $0.isEmpty ? nil : $0 } }
         // OpenRouter, then gateways.
         let inputs = names((item["architecture"] as? [String: Any])?["input_modalities"]) ?? names((item["modalities"] as? [String: Any])?["input"])
-        let anthropicImageInput = (item["capabilities"] as? [String: Any])?["image_input"] as? [String: Any]
+        let features = item["capabilities"] as? [String: Any]
+        let anthropicImageInput = features?["image_input"] as? [String: Any]
+        let thinking = features?["thinking"] as? [String: Any]
+        let types = thinking?["types"] as? [String: [String: Any]]
+        if thinking?["supported"] as? Bool == false { messagesThinking = .noThinking }
+        else if types?["adaptive"]?["supported"] as? Bool == true { messagesThinking = .adaptive }
+        else if types?["enabled"]?["supported"] as? Bool == true { messagesThinking = .enabled }
+        else { messagesThinking = nil }
         let lmStudioVision = (item["type"] as? String).flatMap { ["vlm": true, "llm": false][$0] }
 
         var capabilities: [ModelCapabilities: Bool] = [:]
@@ -31,10 +39,16 @@ struct ServerModelDetails: Equatable, Sendable {
         capabilities[.tool] = names(item["supported_parameters"])?.contains("tools") // OpenRouter, gateways
             ?? item["tool_call"] as? Bool // gateways
             ?? names(item["capabilities"])?.contains("tool_use") // LM Studio, /api/v0/models
+        capabilities[.developerRole] = item["developer_role"] as? Bool
+        capabilities[.preservedThinking] = item["preserved_thinking"] as? Bool
         self.capabilities = capabilities
     }
 
     func apply(to model: CloudModel) {
+        Self.apply(context, capabilities, to: model)
+    }
+
+    static func apply(_ context: ModelContextLength?, _ capabilities: [ModelCapabilities: Bool], to model: CloudModel) {
         if let context { model.update(\.context, to: context) }
         var merged = model.capabilities
         for (capability, isSupported) in capabilities {
@@ -48,11 +62,13 @@ extension ServerModelDetails {
     /// Everything that shapes a list request. It holds credentials: keep it in memory and out of the logs.
     struct Source: Hashable, Sendable {
         private let address: String
+        private let format: CloudModel.ResponseFormat
         private let token: String
         private let headers: [String: String]
 
         init(model: CloudModel) {
             address = CloudModelSecretSanitizer.expandedModelListEndpoint(model.model_list_endpoint, endpoint: model.endpoint)
+            format = model.response_format
             token = model.token
             headers = model.headers
         }

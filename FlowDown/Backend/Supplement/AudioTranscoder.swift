@@ -133,7 +133,7 @@ enum AudioTranscoder {
     }
 
     /// A 44-byte RIFF header for 16-bit little-endian PCM, then the samples.
-    private static func wavFile(pcm: Data, sampleRate: Int, channelCount: Int) -> Data {
+    static func wavFile(pcm: Data, sampleRate: Int, channelCount: Int) -> Data {
         var data = Data(capacity: 44 + pcm.count)
         func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
         data.append(contentsOf: Array("RIFF".utf8))

@@ -134,6 +134,7 @@ public struct CloudModelFile: SmallFilePayload {
     public var capabilities: Set<ModelCapabilities>
     public var context: ModelContextLength
     public var temperature_preference: ModelTemperaturePreference
+    public var probe: CloudModel.Probe?
     public var response_format: CloudModel.ResponseFormat
     public var comment: String
     public var name: String
@@ -145,7 +146,7 @@ public struct CloudModelFile: SmallFilePayload {
 
     public enum CodingKeys: String, CodingKey {
         case objectId, deviceId, model_identifier, model_list_endpoint, creation, endpoint, token
-        case headers, bodyFields, capabilities, context, exactContext, response_format, usesMessages, comment, name
+        case headers, bodyFields, capabilities, context, exactContext, response_format, usesMessages, probe, comment, name
         case temperature_preference, removed, modified, modifiedMs, hasSecret
     }
 
@@ -223,6 +224,7 @@ public struct CloudModelFile: SmallFilePayload {
             modifiedMs: modifiedMs ?? ConversationTimestamp.milliseconds(of: cloudModel.modified),
             hasSecret: expects,
         )
+        probe = cloudModel.probe
     }
 
     public init(from decoder: Decoder) throws {
@@ -246,6 +248,7 @@ public struct CloudModelFile: SmallFilePayload {
         comment = try c.decodeOrDefault(.comment, default: "")
         name = try c.decodeOrDefault(.name, default: "")
         temperature_preference = try c.decodeOrDefault(.temperature_preference, default: .inherit)
+        probe = try? c.decode(CloudModel.Probe.self, forKey: .probe)
         response_format = (try? c.decode(Bool.self, forKey: .usesMessages)) == true ? .messages
             : (try? c.decode(CloudModel.ResponseFormat.self, forKey: .response_format)) ?? .default
         removed = try c.decodeOrDefault(.removed, default: false)
@@ -269,6 +272,7 @@ public struct CloudModelFile: SmallFilePayload {
         try c.encode(context.compatiblePreset, forKey: .context)
         if context != context.compatiblePreset { try c.encode(context, forKey: .exactContext) }
         try c.encode(response_format == .messages ? CloudModel.ResponseFormat.default : response_format, forKey: .response_format)
+        try c.encodeIfPresent(probe, forKey: .probe)
         if response_format == .messages { try c.encode(true, forKey: .usesMessages) }
         try c.encode(comment, forKey: .comment)
         try c.encode(name, forKey: .name)
@@ -389,7 +393,7 @@ public enum CloudModelSecretSanitizer {
 
     private static let validModelCodingKeys: Set<String> = Set([
         "objectId", "deviceId", "model_identifier", "model_list_endpoint", "creation", "endpoint", "token",
-        "headers", "bodyFields", "capabilities", "context", "exactContext", "response_format", "usesMessages", "comment", "name",
+        "headers", "bodyFields", "capabilities", "context", "exactContext", "response_format", "usesMessages", "probe", "comment", "name",
         "temperature_preference", "removed", "modified", "modifiedMs", "hasSecret",
     ])
 
@@ -677,6 +681,7 @@ public enum CloudModelSecretSanitizer {
                 name: file.name,
                 response_format: file.response_format,
             )
+            unhydrated.probe = file.probe
             unhydrated.modified = file.modified
             unhydrated.removed = false
             return RestoredResult(
@@ -720,6 +725,7 @@ public enum CloudModelSecretSanitizer {
             name: file.name,
             response_format: file.response_format,
         )
+        model.probe = file.probe
         model.modified = file.modified
         model.removed = false
         return RestoredResult(
