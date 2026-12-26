@@ -82308,6 +82308,12 @@
             "state" : "translated",
             "value" : "自定义…"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自訂…"
+          }
         }
       }
     },
@@ -82353,6 +82359,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请输入大于零的整数 Token 数量。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入大於零的整數作為詞元數量。"
           }
         }
       }
@@ -82400,6 +82412,12 @@
             "state" : "translated",
             "value" : "默认提示词内容"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "預設提示詞文字"
+          }
         }
       }
     },
@@ -82445,6 +82463,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查看或编辑所选默认提示词的内容。双花括号中的占位符会在创建对话时替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檢視或編輯所選的預設提示詞文字。建立對話時，會自動填入雙大括號內的預留位置。"
           }
         }
       }
