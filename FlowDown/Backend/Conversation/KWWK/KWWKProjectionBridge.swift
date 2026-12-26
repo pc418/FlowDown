@@ -423,7 +423,7 @@ extension KWWKProjectionBridge {
         var notes: [String] = []
         for rendered in await ConversationAttachmentRenderer.messages(for: attachments, modelCapabilities: capabilities) {
             guard case let .user(content, _) = rendered else { continue }
-            for block in userBlocks(content) {
+            for block in KWWKToolConversion.userBlocks(content) {
                 switch block {
                 case let .image(image): media.append(.image(image))
                 case let .audio(audio): media.append(.audio(audio))
