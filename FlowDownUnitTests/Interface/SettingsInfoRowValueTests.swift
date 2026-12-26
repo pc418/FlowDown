@@ -98,7 +98,7 @@ struct SettingsInfoRowValueTests {
 
     @Test
     func infoRow_titleWinsOverLongValue() throws {
-        try layout(width: 375, title: "Authorization (Optional)", description: "This token is sent as a Bearer credential in the Authorization header.", value: longEndpoint) { g in
+        try layout(width: 375, title: "Authorization (Optional)", description: "This token authorizes the requests to the server.", value: longEndpoint) { g in
             #expect(g.row.titleLabel.bounds.width >= g.row.titleLabel.intrinsicContentSize.width - 0.5)
             #expect(!g.value.intersects(g.title) && g.title.maxX <= g.value.minX)
             #expect(g.row.isValueTruncated && g.valueText.height <= oneLineHeight(g.row) + 2)

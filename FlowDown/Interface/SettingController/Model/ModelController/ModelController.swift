@@ -37,12 +37,10 @@ extension SettingController.SettingContent {
             if item.type == .local, let model = ModelManager.shared.localModel(identifier: item.identifier) {
                 cell.configure(icon: .modelLocal, title: model.modelDisplayName, description: model.tags.joinedWithLocalizedComma())
             } else if item.type == .cloud, let model = ModelManager.shared.cloudModel(identifier: item.identifier) {
-                let description: String = if let missing = ModelManager.shared.missingSecretMessage(forCloudModel: model.id) {
-                    ([missing] + model.tags).joinedWithLocalizedComma()
-                } else {
-                    model.tags.joinedWithLocalizedComma()
-                }
-                cell.configure(icon: .modelCloud, title: model.modelDisplayName, description: description)
+                let missing = ModelManager.shared.missingSecretMessage(forCloudModel: model.id)
+                let mark = model.isProbed ? String(localized: "Probed") : nil
+                let details = [missing].compactMap(\.self) + model.tags + [mark].compactMap(\.self)
+                cell.configure(icon: .modelCloud, title: model.modelDisplayName, description: details.joinedWithLocalizedComma())
             }
             if let self, let subject = self.menuSubject(for: item) {
                 cell.accessibilityCustomActions = self.menuHost.accessibilityCustomActions(for: subject, facts: MenuFacts())

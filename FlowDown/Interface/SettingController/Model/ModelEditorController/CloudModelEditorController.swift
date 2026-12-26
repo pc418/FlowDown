@@ -12,6 +12,9 @@ class CloudModelEditorController: SettingPageController {
     weak var headerInfoView: ConfigurableInfoView?
     weak var responseFormatInfoView: ConfigurableInfoView?
     weak var contextInfoView: ConfigurableInfoView?
+    weak var probeInfoView: ConfigurableInfoView?
+    var probeFailure: CloudModelProbe.Failure?
+    var presentsProbeResult = false
     var capabilityViews: [ModelCapabilities: ConfigurableToggleActionView] = [:]
     let serverModelListLoader = ServerModelListLoader()
     let actionsBarItem = UIBarButtonItem.duoItem(
@@ -47,12 +50,7 @@ class CloudModelEditorController: SettingPageController {
             .ensureMainThread()
             .sink { [weak self] _ in self?.refreshSecretIndicators() }
             .store(in: &cancellables)
-        ModelManager.shared.probes.changes.sink { [weak self] id, state in
-            guard let self, id == identifier, case let .finished(report) = state else { return }
-            responseFormatInfoView?.configure(value: report.format.localizedTitle)
-            endpointInfoView?.configure(value: report.endpoint)
-            refreshModelDetailRows()
-        }.store(in: &cancellables)
+        observeProbe()
         // Prefetch so the Model Identifier menu usually has the server list on first open.
         if let model = ModelManager.shared.cloudModel(identifier: identifier) { _ = serverModelListLoader.load(.init(model: model)) }
     }
@@ -95,7 +93,7 @@ class CloudModelEditorController: SettingPageController {
         endpointInfoView = addInfoRow(icon: "link", title: "Inference Endpoint", description: "This endpoint is used to send inference requests.", value: endpoint.isEmpty ? notConfigured : endpoint, menu: { [weak self] view in
             self?.buildEndpointMenu(for: self?.identifier ?? "", view: view) ?? []
         })
-        tokenInfoView = addInfoRow(icon: "key.horizontal", title: "Authorization (Optional)", description: "This token is sent as a Bearer credential in the Authorization header.", value: authorizationDisplayValue(for: model), tap: { [weak self] view in
+        tokenInfoView = addInfoRow(icon: "key.horizontal", title: "Authorization (Optional)", description: "This token authorizes the requests to the server.", value: authorizationDisplayValue(for: model), tap: { [weak self] view in
             guard let self, !presentAddressQuestion() else { return }
             presentAuthorizationEditor(for: view)
         })
@@ -103,7 +101,8 @@ class CloudModelEditorController: SettingPageController {
         addInfoRow(icon: "circle", title: "Model Identifier", description: "The name of the model to be used.", value: modelID.isEmpty ? notConfigured : modelID, menu: { [weak self] view in
             self?.buildModelIdentifierMenu(for: self?.identifier ?? "", view: view) ?? []
         })
-        addFooter("The endpoint needs to be written in full path to work. The path is usually /v1/chat/completions.", zeroBottom: true, separator: false)
+        addProbeRow()
+        addFooter("The endpoint needs a full path, such as /v1/chat/completions, or /v1/messages for Claude. Probing also completes an address that ends with the host or with /v1.", zeroBottom: true, separator: false)
         addFooter("After setting up, click the model identifier to edit it or retrieve a list from the server.")
 
         addHeader("Capabilities")
@@ -116,7 +115,7 @@ class CloudModelEditorController: SettingPageController {
                 }
             }
         }
-        addFooter("We cannot determine whether this model includes additional capabilities. However, if supported, features such as visual recognition can be enabled manually here. Please note that if the model does not actually support these capabilities, attempting to enable them may result in errors.")
+        addFooter("Probing sets the capabilities it can find out and leaves the others as they are. You can change them here. If the model does not support a capability, turning it on may result in errors.")
 
         addHeader("Parameters")
         let name = model?.name ?? ""
@@ -128,7 +127,7 @@ class CloudModelEditorController: SettingPageController {
             }
         })
         contextInfoView = addContextLengthRow(current: { [identifier] in ModelManager.shared.cloudModel(identifier: identifier)?.context }) { [weak self] item in self?.editModel { $0.update(\.context, to: item) } }
-        addFooter("We cannot determine the context length supported by the model. Please choose the correct configuration here. Configuring a context length smaller than the capacity can save costs. A context that is too long may be truncated during inference.")
+        addFooter("Probing sets the context length if the server reports it. Otherwise, choose it here. Configuring a context length smaller than the capacity can save costs. A context that is too long may be truncated during inference.")
 
         addHeader("Networking (Advanced)")
         headerInfoView = addInfoRow(icon: "pencil", title: "Header", description: "This value will be added to the request as additional header.", value: headerDisplayValue(for: model), tap: { [weak self] view in
@@ -203,7 +202,7 @@ class CloudModelEditorController: SettingPageController {
 
     /// Asks before the credentials go to an address that was changed outside the app. Until then the editors would show no
     /// credentials, and saving there would replace the ones that are kept.
-    private func presentAddressQuestion() -> Bool {
+    func presentAddressQuestion() -> Bool {
         guard let mismatch = ModelManager.shared.endpointOriginMismatch(for: identifier),
               let model = ModelManager.shared.cloudModel(identifier: identifier)
         else { return false }
@@ -239,8 +238,8 @@ class CloudModelEditorController: SettingPageController {
         let wasMissingSecret = ModelManager.shared.isMissingSecret(forCloudModel: currentModel.id)
         (view.parentViewController ?? self).presentInputAlert(
             title: "Edit Authorization (Optional)",
-            message: "This token is sent as a Bearer credential in the Authorization header. Leave it blank if the endpoint does not require authentication.",
-            placeholder: "Bearer token", text: currentModel.token,
+            message: "This token authorizes the requests to the server. Leave it blank if the endpoint does not require authentication.",
+            placeholder: "Token", text: currentModel.token,
         ) { [weak self] newToken in
             // An empty field that stays empty says nothing: the key may not be on this device yet.
             guard let self, !newToken.isEmpty || !oldToken.isEmpty else { return }
@@ -317,6 +316,8 @@ class CloudModelEditorController: SettingPageController {
         guard !trimmed.isEmpty else { return }
 
         guard let inferred = CloudModel.ResponseFormat.inferredFormat(fromEndpoint: trimmed) else {
+            // The probe of a new model completes the address, or says that it cannot.
+            guard !ModelManager.shared.probes.awaitsSetup(modelId) else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 (presentedViewController ?? self).presentSettingAlert(
