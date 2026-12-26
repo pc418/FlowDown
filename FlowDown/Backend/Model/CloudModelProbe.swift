@@ -198,8 +198,8 @@ struct CloudModelProbe {
             history = [message, ["role": "assistant", "content": Self.ping, "reasoning_content": reasoning]]
         case .adaptive: body["thinking"] = ["type": "adaptive", "display": "summarized"]
         case .context:
-            // An intentionally invalid bound, not an enormous output budget or a long input.
-            body[limit] = -1
+            // Ask for no output. A negative limit can mean unlimited on local servers.
+            body[limit] = 0
         }
         body[responses ? "input" : "messages"] = history + [message]
         return try await request(route, body: body)

@@ -122,6 +122,17 @@ struct MessagesTests {
     }
 
     @Test
+    func `the shared client surfaces the server error instead of an empty success`() async throws {
+        let model = CloudModel(deviceId: "d", model_identifier: "m", endpoint: "https://example.invalid/v1/messages", response_format: .messages)
+        let client = FDConvSessionTests.Script([.status(400, #"{"type":"error","error":{"type":"invalid_request_error","message":"bad input"}}"#)])
+        let service = try MessagesChatService(model, client: client)
+        do {
+            _ = try await service.chat(body: .init(messages: [.user(content: .text("Input"))]))
+            Issue.record("Expected a failed request")
+        } catch { #expect(error.localizedDescription.contains("bad input")) }
+    }
+
+    @Test
     func `upstream fields remain readable on disk and in exports`() throws {
         let model = CloudModel(deviceId: "d", context: try #require(.init(rawValue: 131_072)), response_format: .messages)
         let encoder = PropertyListEncoder()

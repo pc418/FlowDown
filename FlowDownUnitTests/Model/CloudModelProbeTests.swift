@@ -41,7 +41,7 @@ struct CloudModelProbeTests {
             let data = try #require(request.httpBody)
             let input = String(decoding: data, as: UTF8.self)
             #expect(data.count < 1000 && !input.contains("private") && !input.contains("999999"))
-            if input.contains(":-1") { return (Data(#"{"error":{"message":"maximum context length is 128,000 tokens"}}"#.utf8), 400) }
+            if input.contains(":0") { return (Data(#"{"error":{"message":"maximum context length is 128,000 tokens"}}"#.utf8), 400) }
             if input.contains("developer") { return (Data(#"{"error":{"message":"Unsupported role: developer"}}"#.utf8), 400) }
             let tool = !silent && input.contains("get_code")
             let text = !silent && (input.contains("image") || input.contains("audio")) ? "1234" : "OK"
@@ -68,6 +68,17 @@ struct CloudModelProbeTests {
             probe.picture = { .init(digits: "1234", data: Data([2])) }
             return probe
         }
+    }
+
+    @Test
+    func `media challenges use local PNG and speech buffers and require the exact digits`() async throws {
+        let picture = try #require(ProbeMedia.picture())
+        #expect(picture.data.starts(with: [137, 80, 78, 71]) && picture.digits.count == 4)
+        #expect(picture.matches(picture.digits + "\n") && !picture.matches("OK"))
+        if let sound = await ProbeMedia.sound() {
+            #expect(sound.data.starts(with: Data("RIFF".utf8)) && sound.data.count > 44 && sound.digits.count == 4)
+            print("Probe rendered \(sound.data.count) bytes of local speech")
+        } else { print("Probe speech unavailable; auditory remains unknown") }
     }
 
     @Test(arguments: Format.allCases)
