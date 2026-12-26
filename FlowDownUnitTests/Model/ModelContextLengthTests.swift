@@ -44,12 +44,22 @@ struct ModelContextLengthTests {
         let area = try #require(manager.dataAreaForCloudModels)
         let text = try String(contentsOf: SmallFileKind.model.fileURL(in: area, id: model.id), encoding: .utf8)
         #expect(text.contains("<integer>131072</integer>"))
+        let oldID = UUID().uuidString
+        let oldURL = SmallFileKind.model.fileURL(in: area, id: oldID)
+        var old = try #require(PropertyListSerialization.propertyList(from: Data(text.utf8), format: nil) as? [String: Any])
+        old["objectId"] = oldID
+        old["context"] = old.removeValue(forKey: "exactContext")
+        try PropertyListSerialization.data(fromPropertyList: old, format: .xml, options: 0).write(to: oldURL)
+        defer { try? FileManager.default.removeItem(at: oldURL) }
         let damagedID = UUID().uuidString
         let invalid = SmallFileKind.model.fileURL(in: area, id: damagedID)
         try Data(text.replacingOccurrences(of: model.id, with: damagedID).replacingOccurrences(of: "<integer>131072</integer>", with: "<integer>0</integer>").utf8).write(to: invalid)
         defer { try? FileManager.default.removeItem(at: invalid) }
         let loaded = SmallFileStore.loadAll(CloudModelFile.self, in: area)
         #expect(loaded.items.first { $0.objectId == model.id }?.context == length && loaded.items.first { $0.objectId == other.id }?.context == .long_200k)
+        #expect(loaded.items.first { $0.objectId == oldID }?.context == length)
+        let rewritten = try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: oldURL), format: nil) as? [String: Any])
+        #expect(rewritten["context"] as? Int == 100_000 && rewritten["exactContext"] as? Int == 131_072)
         #expect(loaded.unreadableFiles.isEmpty && loaded.items.first { $0.objectId == damagedID }?.context == .long_100k)
 
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(ModelManager.flowdownModelConfigurationExtension)")

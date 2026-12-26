@@ -508,7 +508,11 @@ public enum SmallFileStore {
             return modelFile as? T
         }
 
-        if handEditedWithoutTimestampBump, !area.access.isReadOnly {
+        // Earlier custom lengths occupied the enum field itself. Normalize those files
+        // on the existing clean-file rewrite path, before a return to a preset-only reader.
+        let legacyLength = modelFile.context != modelFile.context.compatiblePreset
+            && (try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])?["exactContext"] == nil
+        if handEditedWithoutTimestampBump || legacyLength, !area.access.isReadOnly {
             if let bumpedData = try? modelFile.encode(), (try? DataAreaFiles.writeSmallFile(bumpedData, to: url)) != nil {
                 SmallFileContentHashTracker.record(
                     data: bumpedData,
