@@ -28,7 +28,7 @@ public struct LocalModel: Codable, Equatable, Hashable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, model_identifier, downloaded, size, capabilities, context, temperature_preference
+        case id, model_identifier, downloaded, size, capabilities, context, exactContext, temperature_preference
     }
 
     public init(from decoder: Decoder) throws {
@@ -37,8 +37,8 @@ public struct LocalModel: Codable, Equatable, Hashable, Identifiable {
         model_identifier = try c.decode(String.self, forKey: .model_identifier)
         downloaded = try c.decode(Date.self, forKey: .downloaded)
         size = try c.decode(UInt64.self, forKey: .size)
-        capabilities = try c.decodeOrDefault(.capabilities, default: [])
-        context = try c.decodeOrDefault(.context, default: .short_8k)
+        capabilities = Set(((try? c.decode([String].self, forKey: .capabilities)) ?? []).compactMap(ModelCapabilities.init(rawValue:)))
+        context = (try? c.decode(ModelContextLength.self, forKey: .exactContext)) ?? (try? c.decode(ModelContextLength.self, forKey: .context)) ?? .short_8k
         temperature_preference = try c.decodeOrDefault(.temperature_preference, default: .inherit)
     }
 
@@ -49,7 +49,8 @@ public struct LocalModel: Codable, Equatable, Hashable, Identifiable {
         try c.encode(downloaded, forKey: .downloaded)
         try c.encode(size, forKey: .size)
         if !capabilities.isEmpty { try c.encode(capabilities, forKey: .capabilities) }
-        try c.encode(context, forKey: .context)
+        try c.encode(context.compatiblePreset, forKey: .context)
+        if context != context.compatiblePreset { try c.encode(context, forKey: .exactContext) }
         try c.encode(temperature_preference, forKey: .temperature_preference)
     }
 }

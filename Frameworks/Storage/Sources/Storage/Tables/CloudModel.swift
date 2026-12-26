@@ -32,7 +32,7 @@ public final class CloudModel: Identifiable, Codable, Equatable, Hashable, Table
 
     public enum CodingKeys: String, CodingKey {
         case objectId, deviceId, model_identifier, model_list_endpoint, creation, endpoint, token
-        case headers, bodyFields, capabilities, context, response_format, comment, name
+        case headers, bodyFields, capabilities, context, exactContext, response_format, usesMessages, comment, name
         case temperature_preference, removed, modified
     }
 
@@ -81,13 +81,21 @@ public final class CloudModel: Identifiable, Codable, Equatable, Hashable, Table
         token = try c.decodeOrDefault(.token, default: "")
         headers = try c.decodeOrDefault(.headers, default: [:])
         bodyFields = try c.decodeOrDefault(.bodyFields, default: "")
-        capabilities = try c.decodeOrDefault(.capabilities, default: [])
-        context = try c.decodeOrDefault(.context, default: .short_8k)
+        capabilities = Set(((try? c.decode([String].self, forKey: .capabilities)) ?? []).compactMap(ModelCapabilities.init(rawValue:)))
+        context = (try? c.decode(ModelContextLength.self, forKey: .exactContext)) ?? (try? c.decode(ModelContextLength.self, forKey: .context)) ?? .short_8k
         comment = try c.decodeOrDefault(.comment, default: "")
         name = try c.decodeOrDefault(.name, default: "")
         temperature_preference = try c.decodeOrDefault(.temperature_preference, default: .inherit)
-        response_format = try c.decodeOrDefault(.response_format, default: .default)
+        response_format = (try? c.decode(Bool.self, forKey: .usesMessages)) == true ? .messages
+            : (try? c.decode(CloudModel.ResponseFormat.self, forKey: .response_format)) ?? .default
         removed = try c.decodeOrDefault(.removed, default: false)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var file = CloudModelFile(cloudModel: self, stripSecrets: false)
+        file.modifiedMs = nil
+        file.hasSecret = nil
+        try file.encode(to: encoder)
     }
 
     public static let defaultHeaders: [String: String] = ["HTTP-Referer": "https://flowdown.ai/", "X-Title": "FlowDown"]
@@ -143,6 +151,7 @@ public extension CloudModel {
     enum ResponseFormat: String, CaseIterable, Codable, Sendable {
         case chatCompletions
         case responses
+        case messages
 
         public static let `default`: CloudModel.ResponseFormat = .chatCompletions
     }

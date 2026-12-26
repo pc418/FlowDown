@@ -77,4 +77,31 @@ enum KWWKToolConversion {
         case let .object(members): .object(members.mapValues { conversationJSON($0) })
         }
     }
+
+    /// Today's rendered user content as kwwk blocks. kwwk writes `data:<type>;base64,<data>` for an image and the
+    /// format of `audio/<format>` for audio, the same parts as today's.
+    static func userBlocks(_ content: ChatRequestBody.Message.MessageContent<String, [ChatRequestBody.Message.ContentPart]>) -> [KWWKAI.UserBlock] {
+        switch content {
+        case let .text(text):
+            return [.text(KWWKAI.TextContent(text: text))]
+        case let .parts(parts):
+            return parts.compactMap { part -> KWWKAI.UserBlock? in
+                switch part {
+                case let .text(text): return .text(KWWKAI.TextContent(text: text))
+                case let .imageURL(url, _): return imageContent(dataURL: url).map(KWWKAI.UserBlock.image)
+                case let .audioBase64(data, format): return .audio(KWWKAI.AudioContent(data: data, mimeType: "audio/\(format)"))
+                }
+            }
+        }
+    }
+
+    static func imageContent(dataURL url: URL) -> KWWKAI.ImageContent? {
+        let string = url.absoluteString
+        let marker = ";base64,"
+        guard string.hasPrefix("data:"), let range = string.range(of: marker) else {
+            return nil
+        }
+        let mimeType = String(string[string.index(string.startIndex, offsetBy: 5) ..< range.lowerBound])
+        return KWWKAI.ImageContent(data: String(string[range.upperBound...]), mimeType: mimeType)
+    }
 }

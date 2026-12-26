@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5FD6A0012FE100000000001A /* KWWKAI in Frameworks */ = {isa = PBXBuildFile; productRef = 5FD6A0012FE1000000000002 /* KWWKAI */; };
 		500373C52D62757700585574 /* ScrubberKit in Frameworks */ = {isa = PBXBuildFile; productRef = 500373C42D62757700585574 /* ScrubberKit */; };
 		5017A3EF2EED53FD0023F420 /* FlowDownTranslationProvider.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 5017A3E82EED53FD0023F420 /* FlowDownTranslationProvider.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		502272D22EB3DE3200AF9D28 /* UIEffectKit in Frameworks */ = {isa = PBXBuildFile; productRef = 502272D12EB3DE3200AF9D28 /* UIEffectKit */; };
@@ -156,6 +157,14 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5FD6A0012FE100000000001B /* Shared Messages client */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Backend/Conversation/KWWK/KWWKToolConversion.swift,
+				Backend/Model/MessagesChatService.swift,
+			);
+			target = 5017A3E72EED53FD0023F420 /* FlowDownTranslationProvider */;
+		};
 		5017A3F42EED53FD0023F420 /* Exceptions for "FlowDownTranslationProvider" folder in "FlowDownTranslationProvider" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -217,6 +226,7 @@
 		509EB03B2EE5411B00553C8A /* FlowDown */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
+				5FD6A0012FE100000000001B /* Shared Messages client */,
 				509EB1422EE5411B00553C8A /* Exceptions for "FlowDown" folder in "FlowDown" target */,
 			);
 			path = FlowDown;
@@ -243,6 +253,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				506837F32EED628000EBF35F /* Storage in Frameworks */,
+				5FD6A0012FE100000000001A /* KWWKAI in Frameworks */,
 				5053972E2EED55AF00655FF7 /* ChatClientKit in Frameworks */,
 				5071B0012F91A00100EBF35F /* ListViewKit in Frameworks */,
 				5071B0032F91A00100EBF35F /* MarkdownView in Frameworks */,
@@ -374,6 +385,7 @@
 			);
 			name = FlowDownTranslationProvider;
 			packageProductDependencies = (
+				5FD6A0012FE1000000000002 /* KWWKAI */,
 				5053972D2EED55AF00655FF7 /* ChatClientKit */,
 				506837F22EED628000EBF35F /* Storage */,
 				5071B0022F91A00100EBF35F /* ListViewKit */,

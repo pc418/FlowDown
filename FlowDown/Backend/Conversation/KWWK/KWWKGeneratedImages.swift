@@ -50,7 +50,7 @@ enum KWWKGeneratedImages {
         var messages: [KWWKAI.Message] = []
         for rendered in await ConversationAttachmentRenderer.messages(for: valid, modelCapabilities: capabilities) {
             if case let .user(content, _) = rendered {
-                messages.append(.user(KWWKAI.UserMessage(content: KWWKProjectionBridge.userBlocks(content), timestamp: timestamp)))
+                messages.append(.user(KWWKAI.UserMessage(content: KWWKToolConversion.userBlocks(content), timestamp: timestamp)))
             }
         }
         return messages

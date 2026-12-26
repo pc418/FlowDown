@@ -28,7 +28,7 @@ struct CloudModelProviderPreset: Equatable, Sendable {
 
     static let all: [CloudModelProviderPreset] = [
         .init(id: "openai", name: "OpenAI", endpoint: "https://api.openai.com/v1/chat/completions"),
-        .init(id: "anthropic", name: "Anthropic", endpoint: "https://api.anthropic.com/v1/chat/completions"),
+        .init(id: "anthropic", name: "Anthropic", endpoint: "https://api.anthropic.com/v1/messages", responseFormat: .messages),
         .init(id: "google-gemini", name: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"),
         .init(id: "xai", name: "xAI", endpoint: "https://api.x.ai/v1/chat/completions"),
         .init(id: "deepseek", name: "DeepSeek", endpoint: "https://api.deepseek.com/v1/chat/completions"),

@@ -39,11 +39,27 @@ extension CloudModel: ModelDescribing {
 
 extension CloudModel.ResponseFormat {
     var defaultModelListEndpoint: String { self == .chatCompletions ? "$INFERENCE_ENDPOINT$/../../models" : "$INFERENCE_ENDPOINT$/../models" }
-    var localizedTitle: String { self == .chatCompletions ? String(localized: "Completions Format") : String(localized: "Responses Format") }
+    var localizedTitle: String {
+        switch self {
+        case .chatCompletions: String(localized: "Completions Format")
+        case .responses: String(localized: "Responses Format")
+        case .messages: String(localized: "Messages Format")
+        }
+    }
     var localizedDescription: String {
-        self == .chatCompletions
+        if self == .messages { return "Anthropic Messages (POST /v1/messages)" }
+        return self == .chatCompletions
             ? String(localized: "Use OpenAI-compatible chat completions.") + " (POST /v1/chat/completions)"
             : String(localized: "Use OpenAI-compatible chat response format.") + " (POST /v1/responses)"
+    }
+
+    func authenticate(_ request: inout URLRequest, token: String) {
+        if self == .messages {
+            request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            if !token.isEmpty { request.setValue(token, forHTTPHeaderField: "x-api-key") }
+        } else if !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
     }
 
     static func inferredFormat(fromEndpoint endpoint: String) -> CloudModel.ResponseFormat? {
@@ -53,8 +69,14 @@ extension CloudModel.ResponseFormat {
         normalized = normalized.trimmingCharacters(in: .whitespacesAndNewlines)
         while normalized.last == "/" { normalized.removeLast() }
         guard !normalized.isEmpty else { return nil }
-        return allCases.first { format in
-            (format == .chatCompletions ? ["/v1/chat/completions", "/chat/completions"] : ["/v1/responses", "/responses"]).contains { normalized.hasSuffix($0) }
+        return allCases.first { normalized.hasSuffix($0.pathSuffix) }
+    }
+
+    var pathSuffix: String {
+        switch self {
+        case .chatCompletions: "/chat/completions"
+        case .responses: "/responses"
+        case .messages: "/messages"
         }
     }
 }
@@ -107,7 +129,7 @@ extension ModelManager {
         guard CloudModelSecretSanitizer.normalizedEndpointOrigin(of: endpoint) != nil, let url = URL(string: endpoint)?.standardized else { return block([]) }
 
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30)
-        if !model.token.isEmpty { request.setValue("Bearer \(model.token)", forHTTPHeaderField: "Authorization") }
+        model.response_format.authenticate(&request, token: model.token)
         for (key, value) in model.headers { request.setValue(value, forHTTPHeaderField: key) }
         let source = ServerModelDetails.Source(model: model)
 

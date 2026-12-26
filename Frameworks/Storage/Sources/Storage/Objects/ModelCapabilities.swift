@@ -15,6 +15,9 @@ public struct ModelContextLength: RawRepresentable, Codable, CaseIterable, Hasha
         self.rawValue = rawValue
     }
 
+    /// Older versions decode an enum, so keep an understood value in `context`.
+    var compatiblePreset: Self { Self.allCases.last { $0.rawValue <= rawValue } ?? .short_4k }
+
     private init(preset: Int) { rawValue = preset }
 
     public static let short_4k = Self(preset: 4000)

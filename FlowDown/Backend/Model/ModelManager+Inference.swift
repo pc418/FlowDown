@@ -243,6 +243,7 @@ extension ModelManager {
             let endpoint = Self.resolveEndpointComponents(from: model.endpoint)
             let deps = Self.remoteChatClientDependencies
             return switch model.response_format {
+            case .messages: try MessagesChatService(model)
             case .chatCompletions: RemoteCompletionsChatClient(model: model.model_identifier, baseURL: endpoint.baseURL, path: endpoint.path, apiKey: model.token, additionalHeaders: model.headers, additionalBodyField: additionalBodyField, dependencies: deps)
             case .responses: RemoteResponsesChatClient(model: model.model_identifier, baseURL: endpoint.baseURL, path: endpoint.path, apiKey: model.token, additionalHeaders: model.headers, additionalBodyField: additionalBodyField, dependencies: deps)
             }

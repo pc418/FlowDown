@@ -187,7 +187,7 @@ private extension KWWKProjectionBridge {
             if !isHolder { lastUserStart = output.count }
             for rendered in await renderedAttachments(of: message) {
                 if case let .user(content, _) = rendered {
-                    output.append(.user(KWWKAI.UserMessage(content: KWWKProjectionBridge.userBlocks(content), timestamp: message.timestamp)))
+                    output.append(.user(KWWKAI.UserMessage(content: KWWKToolConversion.userBlocks(content), timestamp: message.timestamp)))
                 }
             }
             let document = KWWKProjectionBridge.documentText(of: message)
@@ -217,7 +217,13 @@ private extension KWWKProjectionBridge {
                 await legacyReplay(message, calls: calls, results: answers)
                 return
             }
-            let reasoning = KWWKProjectionBridge.thinking(of: message).nilIfEmpty
+            if bridge.target.api == MessagesTransport.api, !message.stopReason.isFailure {
+                let blocks = messagesBlocks(message)
+                if !blocks.isEmpty { output.append(.assistant(stamped(blocks, from: message))) }
+                output += await generatedImageCarriers(of: message)
+                return
+            }
+            let reasoning = bridge.target.api == MessagesTransport.api ? nil : KWWKProjectionBridge.thinking(of: message).nilIfEmpty
             if message.stopReason.isFailure {
                 // `rewriteFailedTurns` gives it today's text; the document rules below are for replies that finished.
                 var content: [KWWKAI.AssistantBlock] = reasoning.map { [KWWKProjectionBridge.thinkingBlock($0)] } ?? []
@@ -242,6 +248,22 @@ private extension KWWKProjectionBridge {
                 output.append(.assistant(stamped(content, from: message)))
             }
             output += carriers
+        }
+
+        /// Keep text interleaved with signed blocks exactly as stored. Never substitute the
+        /// synthetic OpenAI reasoning signature or send another provider's signatures to Claude.
+        func messagesBlocks(_ message: ConversationJSON) -> [KWWKAI.AssistantBlock] {
+            let sameModel = message["api"]?.stringValue == bridge.target.api && message["provider"]?.stringValue == bridge.target.provider
+                && message["model"]?.stringValue == bridge.target.id
+            return (message["content"]?.arrayValue ?? []).compactMap { block in
+                switch block["type"]?.stringValue {
+                case "thinking" where sameModel:
+                    guard let signature = block["thinkingSignature"]?.stringValue, !signature.isEmpty else { return nil }
+                    return .thinking(.init(thinking: block["thinking"]?.stringValue ?? "", thinkingSignature: signature, redacted: block["redacted"]?.boolValue))
+                case "text": return block["text"]?.stringValue.map { .text(.init(text: $0)) }
+                default: return nil
+                }
+            }
         }
 
         /// What the live turn sent: one assistant with every call, the results in call order, and the files the calls
@@ -271,8 +293,12 @@ private extension KWWKProjectionBridge {
             let isPlaceholder = message.fd["placeholder"] != nil
             let document = KWWKProjectionBridge.assistantDocument(of: message)
             var content: [KWWKAI.AssistantBlock] = []
-            if let reasoning = KWWKProjectionBridge.thinking(of: message).nilIfEmpty { content.append(KWWKProjectionBridge.thinkingBlock(reasoning)) }
-            if !isPlaceholder, document.nilIfEmpty != nil { content.append(.text(KWWKAI.TextContent(text: document))) }
+            if bridge.target.api == MessagesTransport.api {
+                content = messagesBlocks(message)
+            } else {
+                if let reasoning = KWWKProjectionBridge.thinking(of: message).nilIfEmpty { content.append(KWWKProjectionBridge.thinkingBlock(reasoning)) }
+                if !isPlaceholder, document.nilIfEmpty != nil { content.append(.text(KWWKAI.TextContent(text: document))) }
+            }
             content += toolCalls.map(KWWKAI.AssistantBlock.toolCall)
             output.append(.assistant(stamped(content, from: message)))
             output += replies.map { .toolResult($0.result) }
@@ -523,34 +549,6 @@ extension KWWKProjectionBridge {
                 storageSuffix: fd["storageSuffix"]?.stringValue ?? "",
             )
         }
-    }
-
-    /// Today's rendered user content as kwwk blocks. kwwk writes `data:<type>;base64,<data>` for an image and the
-    /// format of `audio/<format>` for audio, the same parts as today's.
-    static func userBlocks(_ content: ChatRequestBody.Message.MessageContent<String, [ChatRequestBody.Message.ContentPart]>) -> [KWWKAI.UserBlock] {
-        switch content {
-        case let .text(text):
-            return [.text(KWWKAI.TextContent(text: text))]
-        case let .parts(parts):
-            return parts.compactMap { part -> KWWKAI.UserBlock? in
-                switch part {
-                case let .text(text): return .text(KWWKAI.TextContent(text: text))
-                case let .imageURL(url, _): return imageContent(dataURL: url).map(KWWKAI.UserBlock.image)
-                case let .audioBase64(data, format): return .audio(KWWKAI.AudioContent(data: data, mimeType: "audio/\(format)"))
-                }
-            }
-        }
-    }
-
-    static func imageContent(dataURL url: URL) -> KWWKAI.ImageContent? {
-        let string = url.absoluteString
-        let marker = ";base64,"
-        guard string.hasPrefix("data:"), let range = string.range(of: marker) else {
-            logger.errorFile("[KWWK] an attachment image is not a data URL")
-            return nil
-        }
-        let mimeType = String(string[string.index(string.startIndex, offsetBy: 5) ..< range.lowerBound])
-        return KWWKAI.ImageContent(data: String(string[range.upperBound...]), mimeType: mimeType)
     }
 
     /// Whether kwwk sends `extra_content` back as it was received: it rebuilds only `{"google"|"vertex": {"thought_signature": …}}`

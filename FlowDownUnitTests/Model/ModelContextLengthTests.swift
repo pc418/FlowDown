@@ -40,16 +40,17 @@ struct ModelContextLengthTests {
         await SmallFilesCoordinator.shared.waitForPendingWrites()
         #expect(manager.modelContextLength(identifier: model.id) == 131_072)
 
-        // The files as another device gets them, beside one whose number no version can read.
+        // The files as another device gets them, beside one with a damaged extension field.
         let area = try #require(manager.dataAreaForCloudModels)
         let text = try String(contentsOf: SmallFileKind.model.fileURL(in: area, id: model.id), encoding: .utf8)
         #expect(text.contains("<integer>131072</integer>"))
-        let invalid = SmallFileKind.model.fileURL(in: area, id: UUID().uuidString)
-        try Data(text.replacingOccurrences(of: "<integer>131072</integer>", with: "<integer>0</integer>").utf8).write(to: invalid)
+        let damagedID = UUID().uuidString
+        let invalid = SmallFileKind.model.fileURL(in: area, id: damagedID)
+        try Data(text.replacingOccurrences(of: model.id, with: damagedID).replacingOccurrences(of: "<integer>131072</integer>", with: "<integer>0</integer>").utf8).write(to: invalid)
         defer { try? FileManager.default.removeItem(at: invalid) }
         let loaded = SmallFileStore.loadAll(CloudModelFile.self, in: area)
         #expect(loaded.items.first { $0.objectId == model.id }?.context == length && loaded.items.first { $0.objectId == other.id }?.context == .long_200k)
-        #expect(loaded.unreadableFiles == [invalid.lastPathComponent])
+        #expect(loaded.unreadableFiles.isEmpty && loaded.items.first { $0.objectId == damagedID }?.context == .long_100k)
 
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(ModelManager.flowdownModelConfigurationExtension)")
         defer { try? FileManager.default.removeItem(at: file) }

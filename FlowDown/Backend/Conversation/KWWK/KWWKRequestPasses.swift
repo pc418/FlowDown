@@ -12,9 +12,15 @@ enum KWWKRequestPasses {
 
     /// `AgentOptions.convertToLlm` for a model with `capabilities` (`.visual` for the generated images, `.preservedThinking`
     /// for thinking): the generated images of a live transcript as the file sends them, then the passes.
-    static func convertToLlm(capabilities: Set<ModelCapabilities>) -> ConvertToLlmHook {
+    static func convertToLlm(capabilities: Set<ModelCapabilities>, messagesAPI: Bool = false) -> ConvertToLlmHook {
         let preservesThinking = capabilities.contains(.preservedThinking)
-        return { messages in apply(await replacingGeneratedImages(messages, capabilities: capabilities), preservesThinking: preservesThinking) }
+        return { messages in
+            let input = await replacingGeneratedImages(messages, capabilities: capabilities)
+            // A Messages tool turn must echo the original signed blocks, even if the OpenAI
+            // reasoning_content switch is off. Merging two blocks would invalidate both signatures.
+            if messagesAPI { return ensuringToolResults(rewritingFailedTurns(input)) }
+            return apply(input, preservesThinking: preservesThinking)
+        }
     }
 
     /// The passes in today's order: failed turns as their rows are sent, adjacent assistants merged, a result for every

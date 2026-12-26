@@ -145,7 +145,7 @@ public struct CloudModelFile: SmallFilePayload {
 
     public enum CodingKeys: String, CodingKey {
         case objectId, deviceId, model_identifier, model_list_endpoint, creation, endpoint, token
-        case headers, bodyFields, capabilities, context, response_format, comment, name
+        case headers, bodyFields, capabilities, context, exactContext, response_format, usesMessages, comment, name
         case temperature_preference, removed, modified, modifiedMs, hasSecret
     }
 
@@ -241,12 +241,13 @@ public struct CloudModelFile: SmallFilePayload {
         token = try c.decodeOrDefault(.token, default: "")
         headers = try c.decodeOrDefault(.headers, default: [:])
         bodyFields = try c.decodeOrDefault(.bodyFields, default: "")
-        capabilities = try c.decodeOrDefault(.capabilities, default: [])
-        context = try c.decodeOrDefault(.context, default: .short_8k)
+        capabilities = Set(((try? c.decode([String].self, forKey: .capabilities)) ?? []).compactMap(ModelCapabilities.init(rawValue:)))
+        context = (try? c.decode(ModelContextLength.self, forKey: .exactContext)) ?? (try? c.decode(ModelContextLength.self, forKey: .context)) ?? .short_8k
         comment = try c.decodeOrDefault(.comment, default: "")
         name = try c.decodeOrDefault(.name, default: "")
         temperature_preference = try c.decodeOrDefault(.temperature_preference, default: .inherit)
-        response_format = try c.decodeOrDefault(.response_format, default: .default)
+        response_format = (try? c.decode(Bool.self, forKey: .usesMessages)) == true ? .messages
+            : (try? c.decode(CloudModel.ResponseFormat.self, forKey: .response_format)) ?? .default
         removed = try c.decodeOrDefault(.removed, default: false)
         modifiedMs = try c.decodeIfPresent(Int64.self, forKey: .modifiedMs)
         hasSecret = try c.decodeIfPresent(Bool.self, forKey: .hasSecret)
@@ -265,8 +266,10 @@ public struct CloudModelFile: SmallFilePayload {
         try c.encode(bodyFields, forKey: .bodyFields)
         // Encode capabilities in canonical raw-value order so two devices migrating the same model write identical bytes.
         try c.encode(capabilities.sorted { $0.rawValue < $1.rawValue }, forKey: .capabilities)
-        try c.encode(context, forKey: .context)
-        try c.encode(response_format, forKey: .response_format)
+        try c.encode(context.compatiblePreset, forKey: .context)
+        if context != context.compatiblePreset { try c.encode(context, forKey: .exactContext) }
+        try c.encode(response_format == .messages ? CloudModel.ResponseFormat.default : response_format, forKey: .response_format)
+        if response_format == .messages { try c.encode(true, forKey: .usesMessages) }
         try c.encode(comment, forKey: .comment)
         try c.encode(name, forKey: .name)
         try c.encode(temperature_preference, forKey: .temperature_preference)
@@ -386,7 +389,7 @@ public enum CloudModelSecretSanitizer {
 
     private static let validModelCodingKeys: Set<String> = Set([
         "objectId", "deviceId", "model_identifier", "model_list_endpoint", "creation", "endpoint", "token",
-        "headers", "bodyFields", "capabilities", "context", "response_format", "comment", "name",
+        "headers", "bodyFields", "capabilities", "context", "exactContext", "response_format", "usesMessages", "comment", "name",
         "temperature_preference", "removed", "modified", "modifiedMs", "hasSecret",
     ])
 

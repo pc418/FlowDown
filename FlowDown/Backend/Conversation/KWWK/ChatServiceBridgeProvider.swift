@@ -407,7 +407,7 @@ enum ChatServiceBridgeRequest {
         URL(string: "data:\(image.mimeType);base64,\(image.data)").map { .imageURL($0) }
     }
 
-    /// `KWWKProjectionBridge.userBlocks` names audio `audio/<format>`.
+    /// `KWWKToolConversion.userBlocks` names audio `audio/<format>`.
     private static func audioPart(_ audio: KWWKAI.AudioContent) -> ChatRequestBody.Message.ContentPart {
         let format = audio.mimeType.hasPrefix("audio/") ? String(audio.mimeType.dropFirst("audio/".count)) : audio.mimeType
         return .audioBase64(audio.data, format: format)

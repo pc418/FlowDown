@@ -86,6 +86,7 @@ enum TodayWire {
         let fields = (try? JSONSerialization.jsonObject(with: Data(configuration.bodyFields.utf8))) as? [String: Any] ?? [:]
         let request: URLRequest
         switch configuration.responseFormat {
+        case .messages: throw URLError(.unsupportedURL) // No pre-Messages wire format for comparison.
         case .chatCompletions:
             let client = RemoteCompletionsChatClient(
                 model: configuration.identifier, baseURL: endpoint.baseURL, path: endpoint.path, apiKey: configuration.token,

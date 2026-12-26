@@ -368,6 +368,7 @@ struct TranslationProviderTests {
         viewModel.translate(inputText: "Hello\nSecond", model: cloud([.tool], format: format), language: "Chinese (Mandarin, Simplified)", structured: true)
 
         switch format {
+        case .messages: throw URLError(.unsupportedURL) // This tap is specific to OpenAI.
         case .chatCompletions:
             sse.send(Self.completionsDelta(0, id: "call-other", name: "other_tool", args: #"{"segments":[{"input":"Wrong","translated":"错"}]}"#))
             sse.send(Self.completionsDelta(1, id: "call-tr-1", name: "output_translation", args: #"{"segments":[{"input":"Hello","translated":"你"#))
@@ -381,6 +382,7 @@ struct TranslationProviderTests {
 
         let secondPart = #"好，世界"},{"input":"Second","translated":"第二句"}]}"#
         switch format {
+        case .messages: throw URLError(.unsupportedURL) // This tap is specific to OpenAI.
         case .chatCompletions:
             sse.send(Self.completionsDelta(1, id: nil, name: nil, args: secondPart))
             sse.send(Self.completionsDelta(2, id: "call-tr-2", name: "output_translation", args: #"{"segments":[{"input":"Third","translated":"第三句"}]}"#))

@@ -57,7 +57,13 @@ enum KWWKModelFactory {
             )
         }
 
-        var api: String { responseFormat == .responses ? KWWKModelFactory.responsesAPI : KWWKModelFactory.completionsAPI }
+        var api: String {
+            switch responseFormat {
+            case .messages: MessagesTransport.api
+            case .responses: KWWKModelFactory.responsesAPI
+            case .chatCompletions: KWWKModelFactory.completionsAPI
+            }
+        }
     }
 
     // MARK: Model
@@ -102,10 +108,12 @@ enum KWWKModelFactory {
         // kwwk sends the developer role only when `reasoning` and `supportsDeveloperRole` are both true; with this compat
         // `reasoning` adds nothing else to a chat-completions request. For the Responses API, `thinkingLevelMap["off"]`
         // set to null keeps it from sending `reasoning: {effort: "none"}` when no level is asked for.
+        var compat = compat(capabilities: configuration.capabilities)
+        if configuration.responseFormat == .messages { compat.forceAdaptiveThinking = true }
         return KWWKAI.Model(
             id: configuration.identifier, name: configuration.identifier, api: configuration.api, provider: configuration.providerScope,
             baseURL: configuration.endpoint, reasoning: configuration.capabilities.contains(.developerRole), input: input,
-            contextWindow: configuration.contextWindow, compat: compat(capabilities: configuration.capabilities),
+            contextWindow: configuration.contextWindow, compat: compat,
             thinkingLevelMap: ["off": String?.none],
         )
     }
@@ -139,6 +147,12 @@ enum KWWKModelFactory {
         // An empty token sends no `Authorization` (kwwk would send "Bearer ").
         let token = configuration.token.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         switch configuration.responseFormat {
+        case .messages:
+            let transport = MessagesTransport(
+                client: client, endpoint: url, extraHeaders: configuration.headers, bodyFields: configuration.bodyFields,
+                adaptiveThinking: configuration.capabilities.contains(.preservedThinking) || url.host == "api.anthropic.com",
+            )
+            return AnthropicProvider(client: transport, defaultAPIKey: token)
         case .chatCompletions:
             // kwwk writes the body with `/` left as it is (yellowplushq/kwwk#391), as today's client does, except that with
             // body fields today's client writes it again with `JSONSerialization` and `/` becomes `\/`: that body goes through
@@ -209,7 +223,7 @@ enum KWWKModelFactory {
             initialState: AgentInitialState(systemPrompt: systemPrompt, model: model, thinkingLevel: .off, tools: tools, messages: messages),
             streamFn: streamFn(registry: registry),
             maxProviderAttempts: providerAttempts,
-            convertToLlm: KWWKRequestPasses.convertToLlm(capabilities: capabilities),
+            convertToLlm: KWWKRequestPasses.convertToLlm(capabilities: capabilities, messagesAPI: model.api == MessagesTransport.api),
             compaction: nil,
         )
     }
