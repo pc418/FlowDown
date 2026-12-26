@@ -41,7 +41,7 @@ struct CloudModelProbe {
             }
             model.update(\.response_format, to: format)
             ServerModelDetails.apply(context, capabilities, to: model)
-            model.update(\.probe, to: mark)
+            model.markProbed(mark)
         }
     }
 
