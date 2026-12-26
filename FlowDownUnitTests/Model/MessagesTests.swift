@@ -189,4 +189,14 @@ struct MessagesTests {
         let explicit = try await KWWKSend.capture(.init(cloud), context: context, tools: nil)
         #expect((KWWKBridgeTests.object(explicit.body)["thinking"] as? [String: String])?["type"] == "disabled")
     }
+
+    @Test
+    func malformedToolInputIsNotAnEmptyObject() async throws {
+        let cloud = CloudModel(deviceId: "test", model_identifier: "model", endpoint: "https://example.invalid/v1/messages", response_format: .messages)
+        let truncated = String(decoding: Self.call, as: UTF8.self).replacingOccurrences(of: "42}", with: "42")
+        let client = KWWKScriptedHTTPClient([Data(truncated.utf8)])
+        let service = try MessagesChatService(cloud, client: client)
+        let body = ChatRequestBody(messages: [.user(content: .text("Input"))])
+        await #expect(throws: Error.self) { try await service.chat(body: body) }
+    }
 }

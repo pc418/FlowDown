@@ -93,6 +93,7 @@ final class MessagesChatService: ChatService {
                             }
                             await toolDelta?(delta)
                         case let .toolCallEnd(_, call, _):
+                            guard call.unparsedArguments == nil else { throw URLError(.cannotParseResponse) }
                             let args = try JSONEncoder().encode(call.arguments)
                             continuation.yield(.tool(ToolRequest(id: call.id, name: call.name, args: String(decoding: args, as: UTF8.self))))
                         case let .error(reason, reply):
