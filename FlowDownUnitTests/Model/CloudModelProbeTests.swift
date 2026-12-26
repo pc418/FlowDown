@@ -12,7 +12,7 @@ struct CloudModelProbeTests {
 
     private func model(_ format: Format = .chatCompletions) -> CloudModel {
         CloudModel(deviceId: "test", model_identifier: "sample", model_list_endpoint: format.defaultModelListEndpoint,
-                   endpoint: "https://example.invalid/gateway/v1" + format.pathSuffix, token: "fake", headers: ["X-Private": "do not copy"],
+                   endpoint: "https://example.invalid/gateway/v1" + format.pathSuffix, token: "fake", headers: ["X-Gateway": "pass"],
                    bodyFields: #"{"input":"private","max_tokens":999999}"#, capabilities: [.auditory], response_format: format)
     }
 
@@ -28,7 +28,7 @@ struct CloudModelProbeTests {
 
         func reply(_ request: URLRequest) throws -> (Data, Int) {
             requests.append(request)
-            #expect(request.url?.host == "example.invalid" && request.value(forHTTPHeaderField: "X-Private") == nil)
+            #expect(request.url?.host == "example.invalid" && request.value(forHTTPHeaderField: "X-Gateway") == "pass")
             if let (at, status) = reject, requests.count == at { return (Data(), status) }
             if request.httpMethod == "GET" {
                 #expect(request.url?.path == "/gateway/v1/models")
@@ -186,5 +186,44 @@ struct CloudModelProbeTests {
         manager.editCloudModel(identifier: id) { $0.update(\.context, to: .short_8k) }
         try await ConvTest.waitUntil { !probes.isRunning(id) }
         #expect(manager.cloudModel(identifier: id)?.context == .short_8k && manager.cloudModel(identifier: id)?.isProbed == false)
+    }
+
+    @Test
+    func `reading the saved file back during a probe is not an edit`() async throws {
+        try await FlowDownTestContext.shared.ensureBootstrappedEnvironment()
+        let manager = ModelManager.shared
+        let probes = manager.probes
+        let original = probes.makeProbe
+        let server = Server(.chatCompletions)
+        let area = try #require(manager.dataAreaForCloudModels)
+        var before: Date?
+        var after: Date?
+        let input = model()
+        let id = manager.newCloudModel(profile: input).id
+        probes.makeProbe = { model in
+            var probe = server.probe(model)
+            probe.send = { request in
+                if before == nil {
+                    before = manager.cloudModel(identifier: id)?.creation
+                    await manager.waitForPendingCloudModelWrites()
+                    manager.adoptDataAreaLoad(SmallFileStore.loadAll(CloudModelFile.self, in: area), for: area)
+                    after = manager.cloudModel(identifier: id)?.creation
+                }
+                return try server.reply(request)
+            }
+            return probe
+        }
+        var failure: CloudModelProbe.Failure?
+        let subscription = probes.changes.sink { changed, state in
+            if changed == id, case let .failed(reason) = state { failure = reason }
+        }
+        defer {
+            subscription.cancel()
+            probes.makeProbe = original
+            manager.removeCloudModel(identifier: id)
+        }
+        try await ConvTest.waitUntil { failure != nil || manager.cloudModel(identifier: id)?.isProbed == true }
+        #expect(failure == nil)
+        #expect(before != after)
     }
 }

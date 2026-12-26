@@ -59,7 +59,7 @@ final class CloudModelProbes {
                 let report = try await probe.run()
                 try Task.checkCancellation()
                 guard manager.dataAreaForCloudModels === area, !area.access.isReadOnly,
-                      manager.cloudModel(identifier: id) == model, !manager.isMissingSecret(forCloudModel: id) else { throw CloudModelProbe.Failure.changed }
+                      manager.cloudModel(identifier: id)?.hasSameSettings(as: model) == true, !manager.isMissingSecret(forCloudModel: id) else { throw CloudModelProbe.Failure.changed }
                 manager.editCloudModel(identifier: id) { report.apply(to: $0) }
                 await manager.waitForPendingCloudModelWrites()
                 guard let saved = manager.cloudModel(identifier: id), saved.probe == report.mark,
@@ -78,5 +78,15 @@ final class CloudModelProbes {
             changes.send((id, result))
         }
         changes.send((id, .running))
+    }
+}
+
+private extension CloudModel {
+    /// The file keeps whole seconds, so reading it back changes the dates without an edit.
+    func hasSameSettings(as other: CloudModel) -> Bool {
+        let copy = clone()
+        copy.assign(\.creation, to: other.creation)
+        copy.markModified(other.modified)
+        return copy == other
     }
 }

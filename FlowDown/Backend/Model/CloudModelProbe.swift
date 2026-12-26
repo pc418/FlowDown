@@ -2,6 +2,7 @@ import Foundation
 import Storage
 
 /// No redirects, cookies, cached credentials, request logger or user-supplied body fields.
+/// The headers of the model do go along: a gateway may let nobody in without them.
 final class ProbeSession: NSObject, URLSessionTaskDelegate {
     static let shared: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -117,6 +118,7 @@ struct CloudModelProbe {
               CloudModelSecretSanitizer.normalizedEndpointOrigin(of: route.url.absoluteString) == origin else { throw Failure.invalidAddress }
         var request = URLRequest(url: route.url, timeoutInterval: 12)
         route.format.authenticate(&request, token: model.token)
+        for (key, value) in model.headers { request.setValue(value, forHTTPHeaderField: key) }
         if let body {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
